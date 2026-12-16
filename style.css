@@ -545,3 +545,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .side .controls { flex-wrap: wrap; }
   .side .seg.seg-small button { white-space: nowrap; padding: 4px 6px; font-size: .72rem; }
 }
+
+/* ---------- Line icons ---------- */
+.ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.entry-ico.rev { color: var(--good); }
+.entry-ico.cost { color: var(--warn); }
+.alert-ico { color: var(--warn); }
+.s-green .stat-ico { color: var(--good); } .s-yellow .stat-ico { color: var(--warn); }
+.s-coral .stat-ico { color: var(--bad); } .s-blue .stat-ico { color: var(--info); }

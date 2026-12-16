@@ -85,7 +85,7 @@
     return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
   }
 
-  // Eight weeks of a made-up cupcake stall, ending on endDate. Lets students explore before typing their own numbers.
+  // Eight weeks of a made-up cupcake stall, ending on endDate. Lets students explore before entering their own numbers.
   function exampleEntries(endDate) {
     var salesPerWeek = [20, 28, 23, 37, 32, 43, 40, 50];
     var marketing = { 2: 15, 5: 20 };
@@ -101,7 +101,7 @@
       add("cost", "materials", Math.round(qty * 1.0 * 100) / 100, 0, "Flour, sugar, butter");
       add("cost", "packaging", Math.round(qty * 0.2 * 100) / 100, 0, "Boxes and bags");
       add("cost", "fees", 10, 0, "Stall fee");
-      if (marketing[i]) add("cost", "marketing", marketing[i], 0, "Posters / social ads");
+      if (marketing[i]) add("cost", "marketing", marketing[i], 0, "Posters and social ads");
       if (i === 0) add("cost", "equipment", 40, 0, "Oven trays and a cash box");
     });
     return out;

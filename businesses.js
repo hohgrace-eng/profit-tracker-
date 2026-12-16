@@ -6,6 +6,8 @@
  * ideas, and "recommend": for each business STAGE, which ideas fit best (numbers are positions in
  * the ideas list, best first; the first one is counted as position 0).
  *
+ * The emoji is only shown on the business picker screen.
+ *
  * TO ADD YOUR OWN BUSINESS TYPE: copy one block below, change the id and the words, keep the same keys.
  *
  * Promo idea "type" is one of: percent, dollar, bogo, bundle, sample, stamp
@@ -19,54 +21,55 @@
 
   // The four stages a student business moves through.
   var STAGES = [
-    { id: "launch", emoji: "🚀", label: "Just starting" },
-    { id: "steady", emoji: "📈", label: "Steady & growing" },
-    { id: "holiday", emoji: "🎄", label: "Holiday rush" },
-    { id: "slow", emoji: "🐢", label: "Slow period" }
+    { id: "launch", label: "Just starting" },
+    { id: "steady", label: "Established" },
+    { id: "holiday", label: "Holiday period" },
+    { id: "slow", label: "Quiet period" }
   ];
+
 
   // One-line reason for each promo type at each stage.
   var WHY = {
     launch: {
-      sample: "Lets people try you for free, which is how strangers become first customers.",
-      dollar: "A small first-order discount costs little and gets new people through the door.",
-      percent: "A launch offer gets attention. Keep it small while your profit per sale is thin.",
-      bundle: "Raises what each new customer spends from the very first order.",
-      bogo: "Gives away a lot while you have few customers, so use it carefully.",
-      stamp: "Better once you have regulars, but it plants the habit early."
+      sample: "Free samples let new customers try you with no commitment.",
+      dollar: "A small first-order discount is low cost and brings in new customers.",
+      percent: "A launch discount draws attention. Keep it modest while margins are thin.",
+      bundle: "Bundles raise what each new customer spends on a first order.",
+      bogo: "Giving away stock is expensive when you have few customers. Use it with care.",
+      stamp: "More useful once you have regulars, but it can start the habit early."
     },
     steady: {
-      stamp: "Gives your regulars a reason to come back more often.",
-      bundle: "Raises what each regular spends without cutting your price.",
-      bogo: "Rewards bigger orders from customers you already have.",
-      percent: "Regulars use it too, so it can cost more than it brings in.",
-      dollar: "Works well as a referral reward: only people who bring a friend get it.",
-      sample: "Good for showing existing customers something new."
+      stamp: "Gives regular customers a reason to come back more often.",
+      bundle: "Raises what each regular spends without lowering your prices.",
+      bogo: "Rewards larger orders from customers you already have.",
+      percent: "Regulars will use it too, so it can cost more than it brings in.",
+      dollar: "Works well as a referral reward, since only people who bring a friend get it.",
+      sample: "Useful for introducing existing customers to something new."
     },
     holiday: {
-      bundle: "Demand is already high, so sell bigger sets instead of cutting prices.",
-      bogo: "Moves more volume while people are buying anyway.",
-      percent: "In a rush you may not need discounts, so keep them small.",
-      stamp: "Brings holiday shoppers back after the rush is over.",
-      sample: "Hand them out where the crowds are.",
-      dollar: "A small money-off can win gift shoppers choosing between sellers."
+      bundle: "Demand is already high, so sell larger sets instead of cutting prices.",
+      bogo: "Increases volume while customers are already buying.",
+      percent: "Demand is high, so you may not need discounts. Keep them small.",
+      stamp: "Brings holiday shoppers back after the busy period ends.",
+      sample: "Most effective where there are crowds.",
+      dollar: "A small discount can win gift shoppers who are comparing sellers."
     },
     slow: {
-      percent: "A time-limited discount fills quiet days.",
-      bogo: "Gets sales moving when it's quiet.",
-      dollar: "A small voucher nudges people who were hesitating.",
-      stamp: "Keeps your regulars coming through the quiet weeks.",
-      bundle: "Sets sell more per customer when customers are few.",
-      sample: "Win back customers who drifted away with a free taste."
+      percent: "A time-limited discount can fill quiet days.",
+      bogo: "Helps move sales when demand is low.",
+      dollar: "A small voucher can persuade hesitant customers.",
+      stamp: "Keeps regulars coming back through quiet weeks.",
+      bundle: "Sets increase spend per customer when customers are few.",
+      sample: "A free sample can win back customers who have drifted away."
     }
   };
 
   var LIST = [
     {
-      id: "flowers", emoji: "💐", label: "Flowers & plants",
+      id: "flowers", emoji: "💐", label: "Flowers and plants",
       item: "bouquet", items: "bouquets", samples: "mini bouquets",
       price: "15", cost: "6", baseline: "20",
-      categories: { materials: "Flowers & stems", packaging: "Wrapping & ribbon", marketing: "Ads & posters", fees: "Stall fees & delivery", equipment: "Vases & tools", other: "Other" },
+      categories: { materials: "Flowers and stems", packaging: "Wrapping and ribbon", marketing: "Ads and posters", fees: "Stall fees and delivery", equipment: "Vases and tools", other: "Other" },
       typeLabels: { percent: "Percentage off", dollar: "Money off", bogo: "Buy more, get one free", bundle: "Bouquet + extra bundle", sample: "Free mini bouquets", stamp: "Loyalty card" },
       ideas: [
         { name: "Mother's Day 15% off", type: "percent", params: { discount: "15" } },
@@ -81,10 +84,10 @@
       recommend: { launch: [3, 5, 0], steady: [4, 1, 2], holiday: [6, 1, 0], slow: [7, 2, 4] }
     },
     {
-      id: "food", emoji: "🧁", label: "Food & drinks",
+      id: "food", emoji: "🧁", label: "Food and drink",
       item: "item", items: "items", samples: "tasters",
       price: "4", cost: "1.5", baseline: "60",
-      categories: { materials: "Ingredients", packaging: "Cups & packaging", marketing: "Ads & posters", fees: "Stall fees", equipment: "Equipment", other: "Other" },
+      categories: { materials: "Ingredients", packaging: "Cups and packaging", marketing: "Ads and posters", fees: "Stall fees", equipment: "Equipment", other: "Other" },
       typeLabels: { percent: "Percentage off", dollar: "Money off", bogo: "Buy one get one free", bundle: "Combo deal", sample: "Free tasters", stamp: "Stamp card" },
       ideas: [
         { name: "20% off this week", type: "percent", params: { discount: "20" } },
@@ -99,10 +102,10 @@
       recommend: { launch: [3, 5, 0], steady: [4, 1, 2], holiday: [7, 1, 2], slow: [6, 2, 0] }
     },
     {
-      id: "tutoring", emoji: "📚", label: "Homework help & tutoring",
+      id: "tutoring", emoji: "📚", label: "Tutoring and homework help",
       item: "session", items: "sessions", samples: "free trials",
       price: "20", cost: "2", baseline: "8",
-      categories: { materials: "Worksheets & printing", packaging: "Handouts & supplies", marketing: "Ads & posters", fees: "Room or platform fees", equipment: "Books & tools", other: "Other" },
+      categories: { materials: "Worksheets and printing", packaging: "Handouts and supplies", marketing: "Ads and posters", fees: "Room or platform fees", equipment: "Books and tools", other: "Other" },
       typeLabels: { percent: "First session offer", dollar: "Money off", bogo: "Buy sessions, get one free", bundle: "Study pack", sample: "Free trial session", stamp: "Loyalty card" },
       ideas: [
         { name: "First session 50% off", type: "percent", params: { discount: "50" } },
@@ -120,7 +123,7 @@
       id: "crafts", emoji: "🎨", label: "Handmade crafts",
       item: "piece", items: "pieces", samples: "mini pieces",
       price: "12", cost: "4", baseline: "15",
-      categories: { materials: "Craft materials", packaging: "Packaging & labels", marketing: "Ads & posters", fees: "Market fees & shipping", equipment: "Tools & equipment", other: "Other" },
+      categories: { materials: "Craft materials", packaging: "Packaging and labels", marketing: "Ads and posters", fees: "Market fees and shipping", equipment: "Tools and equipment", other: "Other" },
       typeLabels: { percent: "Percentage off", dollar: "Money off", bogo: "Buy more, get one free", bundle: "Gift set", sample: "Free mini pieces", stamp: "Loyalty card" },
       ideas: [
         { name: "10% off", type: "percent", params: { discount: "10" } },
@@ -135,10 +138,10 @@
       recommend: { launch: [3, 5, 0], steady: [4, 1, 2], holiday: [6, 1, 0], slow: [7, 2, 0] }
     },
     {
-      id: "clothing", emoji: "👕", label: "Clothing & thrift",
+      id: "clothing", emoji: "👕", label: "Clothing and thrift",
       item: "item", items: "items", samples: "free accessories",
       price: "10", cost: "4", baseline: "25",
-      categories: { materials: "Stock (buying clothes)", packaging: "Bags & tags", marketing: "Ads & posters", fees: "Market fees", equipment: "Racks & mirrors", other: "Other" },
+      categories: { materials: "Stock (clothing purchases)", packaging: "Bags and tags", marketing: "Ads and posters", fees: "Market fees", equipment: "Racks and mirrors", other: "Other" },
       typeLabels: { percent: "Percentage off", dollar: "Money off", bogo: "Buy more, get one free", bundle: "Outfit bundle", sample: "Free accessory", stamp: "Loyalty card" },
       ideas: [
         { name: "20% off", type: "percent", params: { discount: "20" } },
@@ -153,10 +156,10 @@
       recommend: { launch: [3, 5, 0], steady: [4, 1, 2], holiday: [6, 1, 2], slow: [7, 2, 0] }
     },
     {
-      id: "services", emoji: "🧼", label: "Services (cleaning, photos, pet care…)",
+      id: "services", emoji: "🧼", label: "Services (cleaning, photography, pet care)",
       item: "booking", items: "bookings", samples: "free mini-sessions",
       price: "30", cost: "5", baseline: "6",
-      categories: { materials: "Supplies", packaging: "Travel", marketing: "Ads & posters", fees: "Booking or platform fees", equipment: "Equipment", other: "Other" },
+      categories: { materials: "Supplies", packaging: "Travel", marketing: "Ads and posters", fees: "Booking or platform fees", equipment: "Equipment", other: "Other" },
       typeLabels: { percent: "First booking offer", dollar: "Referral discount", bogo: "Buy bookings, get one free", bundle: "Package deal", sample: "Free mini-session", stamp: "Loyalty card" },
       ideas: [
         { name: "First booking 20% off", type: "percent", params: { discount: "20" } },
@@ -171,11 +174,11 @@
       recommend: { launch: [3, 0, 1], steady: [4, 5, 2], holiday: [6, 5, 1], slow: [7, 2, 1] }
     },
     {
-      id: "other", emoji: "✨", label: "Something else",
+      id: "other", emoji: "✨", label: "Other",
       item: "item", items: "items", samples: "free samples",
       price: "10", cost: "4", baseline: "20",
-      categories: { materials: "Ingredients / materials", packaging: "Packaging", marketing: "Marketing & ads", fees: "Stall fees, rent & subscriptions", equipment: "Equipment & tools", other: "Other" },
-      typeLabels: { percent: "Percentage off", dollar: "Money off", bogo: "Buy X get Y free", bundle: "Bundle / combo deal", sample: "Free samples", stamp: "Loyalty card" },
+      categories: { materials: "Ingredients and materials", packaging: "Packaging", marketing: "Marketing and advertising", fees: "Fees, rent and subscriptions", equipment: "Equipment and tools", other: "Other" },
+      typeLabels: { percent: "Percentage off", dollar: "Money off", bogo: "Buy X get Y free", bundle: "Bundle or combo deal", sample: "Free samples", stamp: "Loyalty card" },
       ideas: [
         { name: "10% off", type: "percent", params: { discount: "10" } },
         { name: "Buy 1 get 1 free", type: "bogo", params: { buy: "1", free: "1" } },

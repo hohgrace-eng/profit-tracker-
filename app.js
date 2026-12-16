@@ -121,11 +121,20 @@
     return h("div", { class: "empty" }, illo(kind), h("h4", { text: title }), h("p", { text: text }), action || null);
   }
 
-  var CAT_EMOJI = { sales: "💵", materials: "🧺", packaging: "📦", marketing: "📣", fees: "🏷️", equipment: "🛠️", other: "✨" };
-
-  function greeting() {
-    var hr = new Date().getHours();
-    return hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+  // Small line icons used in lists, stat cards and alerts.
+  var ICONS = {
+    up: ["M12 19V6M6.5 11.5 12 6l5.5 5.5"],
+    down: ["M12 5v13M6.5 12.5 12 18l5.5-5.5"],
+    box: ["M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z", "M3.5 8 12 12.5 20.5 8M12 12.5v8"],
+    clock: ["M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z", "M12 7.5V12l3 2"],
+    out: ["M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z", "M9 9l6 6M15 9l-6 6"],
+    wallet: ["M4 7.5h15a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z", "M4 7.5 15 4.5v3", "M16 13.5h.01"],
+    alert: ["M12 4 21 19H3z", "M12 10v4M12 16.5v.5"]
+  };
+  function icon(name) {
+    var svg = sv("svg", { viewBox: "0 0 24 24", class: "ico", "aria-hidden": "true" });
+    (ICONS[name] || []).forEach(function (d) { svg.appendChild(sv("path", { d: d })); });
+    return svg;
   }
 
   // The latest period compared with the one before it, e.g. this week vs last week.
@@ -139,19 +148,20 @@
 
   function statusLine() {
     var t = trend();
-    if (!t) return "Add your first sale or cost and watch your profit appear.";
-    var when = t.current ? "this " + pw() : "in your latest " + pw();
+    if (!t) return "Add a sale or cost to see your profit.";
     var p = t.last.profit;
-    var head = p >= 0 ? "You made " + money(p) + " profit " + when : "You're " + money(Math.abs(p)) + " behind " + when;
-    if (t.diff === null) return head + ". Nice start!";
-    if (t.diff > 0) return head + ", " + money(t.diff) + " better than the " + pw() + " before.";
-    if (t.diff < 0) return head + ", " + money(Math.abs(t.diff)) + " less than the " + pw() + " before. Check your costs below.";
-    return head + ", the same as the " + pw() + " before.";
+    var when = t.current ? "this " + pw() : "in the latest " + pw();
+    var head = (p >= 0 ? "Profit " : "Loss ") + when + ": " + money(Math.abs(p));
+    if (t.diff === null) return head + ".";
+    var before = "the previous " + pw();
+    if (t.diff > 0) return head + ", up " + money(t.diff) + " from " + before + ".";
+    if (t.diff < 0) return head + ", down " + money(Math.abs(t.diff)) + " from " + before + ".";
+    return head + ", unchanged from " + before + ".";
   }
 
   function persist() {
     if (!S.save(data)) {
-      qs("#biz-name").textContent = "⚠ Can't save in this browser. Download a backup in Settings.";
+      qs("#biz-name").textContent = "Unable to save in this browser. Download a backup from Settings.";
     }
   }
 
@@ -179,8 +189,8 @@
     var nameIn = h("input", { id: "pk-name", type: "text", maxlength: "40", placeholder: "Business name (optional)", "aria-label": "Business name (optional)", value: data.settings.businessName || "" });
     root.appendChild(h("div", { class: "picker" },
       h("div", { class: "picker-top" },
-        h("h2", { text: "What business are you starting?" }),
-        h("p", { class: "hello-sub", text: "Pick one and ProfitPal adapts its words, costs and promo ideas to fit." }),
+        h("h2", { text: "Choose your business type" }),
+        h("p", { class: "hello-sub", text: "This sets the wording, cost categories and promotion ideas used throughout ProfitPal." }),
         h("div", { class: "picker-name" }, nameIn)),
       h("div", { class: "biz-grid" }, B.LIST.map(function (b, i) {
         return h("button", { type: "button", class: "biz-card t" + (i % 5), "data-biz": b.id, onclick: function () { chooseBusiness(b.id, nameIn.value); } },
@@ -189,7 +199,7 @@
       })),
       h("div", { class: "picker-foot" },
         biz() ? h("button", { type: "button", class: "btn btn-secondary", text: "Back", onclick: function () { ui.picking = false; route(); } }) : null,
-        h("button", { type: "button", class: "btn btn-secondary", text: "Try it with example data", onclick: loadExample }))));
+        h("button", { type: "button", class: "btn btn-secondary", text: "Load example data", onclick: loadExample }))));
   }
 
   function loadExample() {
@@ -243,7 +253,7 @@
   function updateHeader() {
     qs("#biz-name").textContent = (data.settings.businessName || "").trim();
     var b = biz(), chip = qs("#biz-chip");
-    if (b) chip.textContent = b.emoji + " " + b.label + " ▾";
+    if (b) chip.textContent = b.label + " ▾";
   }
 
   /* ============================================================
@@ -286,7 +296,7 @@
 
   // Profit per day/week/month. baseGroups (optional) = the same chart without the entry being typed, so typed values show as a dashed preview.
   function buildChart(groups, mode, baseGroups) {
-    if (!groups.length) return emptyChart("Add a sale or cost to see your chart");
+    if (!groups.length) return emptyChart("No data to chart yet");
     var p = period();
     var shown = groups.slice(-12);
     var offset = groups.length - shown.length;
@@ -351,7 +361,7 @@
     results.forEach(function (r, i) {
       if (!r.error && r.line) items.push({ i: i, r: r, line: r.line, be: C.breakEvenX(r.line) });
     });
-    if (!items.length) return emptyChart("Fill in your numbers to see the graph");
+    if (!items.length) return emptyChart("Enter your numbers to see the chart");
 
     var bes = items.filter(function (x) { return x.be !== null; }).map(function (x) { return x.be; });
     // The x-axis always reaches at least your normal sales, so a bigger discount visibly pushes the break-even dot to the right.
@@ -370,7 +380,7 @@
     function Y(v) { return T + ((yt.hi - v) / (yt.hi - yt.lo)) * plotH; }
 
     var svg = sv("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
-      "aria-label": "Graph of profit compared with no promo, against extra " + biz().items + " sold per " + pw() + ". Each line crosses zero at that promo's break-even point." });
+      "aria-label": "Chart of profit compared with no promotion, against extra " + biz().items + " sold per " + pw() + ". Each line crosses zero at that promotion's break-even point." });
 
     yt.ticks.forEach(function (t) {
       svg.appendChild(sv("line", { x1: L, x2: W - R, y1: Y(t), y2: Y(t), class: t === 0 ? "zero-line" : "grid-line" }));
@@ -380,7 +390,7 @@
       svg.appendChild(sv("text", { x: X(t), y: H - B_ + 18, "text-anchor": "middle", class: "axis-text" }, String(Math.round(t))));
     });
     svg.appendChild(sv("text", { x: L + plotW / 2, y: H - 8, "text-anchor": "middle", class: "axis-title" }, "Extra " + biz().items + " sold per " + pw()));
-    svg.appendChild(sv("text", { x: 14, y: T + plotH / 2, "text-anchor": "middle", class: "axis-title", transform: "rotate(-90 14 " + (T + plotH / 2) + ")" }, "Profit vs. no promo"));
+    svg.appendChild(sv("text", { x: 14, y: T + plotH / 2, "text-anchor": "middle", class: "axis-title", transform: "rotate(-90 14 " + (T + plotH / 2) + ")" }, "Profit change vs. no promotion"));
 
     items.forEach(function (x) {
       svg.appendChild(sv("line", { class: "pl c" + x.i + (x.be === null ? " never" : ""),
@@ -417,9 +427,9 @@
     if (!attention.length) return null;
     var names = attention.slice(0, 3).map(function (it) { return it.name; }).join(", ") + (attention.length > 3 ? " and " + (attention.length - 3) + " more" : "");
     return h("div", { class: "alert-card" },
-      h("span", { class: "alert-ico", "aria-hidden": "true", text: "📦" }),
-      h("div", { class: "alert-text" }, h("strong", { text: attention.length === 1 ? "1 item needs restocking" : attention.length + " items need restocking" }), h("span", { text: names })),
-      h("button", { type: "button", class: "btn btn-small btn-secondary", text: "See stock", onclick: function () { showTab("stock", true); } }));
+      h("span", { class: "alert-ico" }, icon("alert")),
+      h("div", { class: "alert-text" }, h("strong", { text: attention.length === 1 ? "1 item is low or out of stock" : attention.length + " items are low or out of stock" }), h("span", { text: names })),
+      h("button", { type: "button", class: "btn btn-small btn-secondary", text: "View stock", onclick: function () { showTab("stock", true); } }));
   }
 
   function renderBusiness() {
@@ -427,10 +437,10 @@
     ui.fresh = true;
     root.appendChild(h("div", { class: "hello hello-home" },
       h("div", null,
-        h("h2", { text: greeting() + " 👋" }),
+        h("h2", { text: "Overview" }),
         h("p", { class: "hello-sub", id: "status-line", text: statusLine() }))));
     var left = h("div", { class: "col" });
-    sideEl = h("aside", { class: "side", "aria-label": "Your profit" });
+    sideEl = h("aside", { class: "side", "aria-label": "Profit summary" });
     root.appendChild(h("div", { class: "layout" }, left, sideEl));
     var alert = stockAlert();
     if (alert) left.appendChild(alert);
@@ -453,8 +463,8 @@
       return h("button", { type: "button", id: id, "aria-pressed": String(ui.entryType === type), text: label,
         onclick: function () { ui.entryType = type; renderBusiness(); focusId(id); } });
     }
-    var seg = h("div", { class: "seg seg-wide", role: "group", "aria-label": "What are you adding?" },
-      typeBtn("revenue", "seg-revenue", "💵 I made a sale"), typeBtn("cost", "seg-cost", "🧾 I spent money"));
+    var seg = h("div", { class: "seg seg-wide", role: "group", "aria-label": "Transaction type" },
+      typeBtn("revenue", "seg-revenue", "Record a sale"), typeBtn("cost", "seg-cost", "Record a cost"));
 
     function live(key) { return function (e) { d[key] = e.target.value; renderSide(); }; }
 
@@ -464,28 +474,28 @@
     var extra;
     if (isRev) {
       extra = h("div", { class: "field" },
-        h("label", { for: "f-qty" }, "How many " + b.items + "? ", h("span", { class: "opt", text: "(optional)" })),
+        h("label", { for: "f-qty" }, "Number of " + b.items + " sold ", h("span", { class: "opt", text: "(optional)" })),
         h("input", { id: "f-qty", type: "number", inputmode: "numeric", min: "0", step: "1", placeholder: "0", value: d.qty, oninput: function (e) { d.qty = e.target.value; } }));
     } else {
       var catSel = h("select", { id: "f-cat", value: d.category, onchange: live("category") },
         C.COST_CATEGORIES.map(function (c) { return h("option", { value: c.id, text: c.label }); }));
-      extra = h("div", { class: "field" }, h("label", { for: "f-cat", text: "What was it for?" }), catSel);
+      extra = h("div", { class: "field" }, h("label", { for: "f-cat", text: "Category" }), catSel);
     }
 
     var stockField = null;
     if (isRev && data.stock.length) {
       stockField = h("div", { class: "field" },
-        h("label", { for: "f-stock" }, "Take from stock ", h("span", { class: "opt", text: "(optional)" })),
+        h("label", { for: "f-stock" }, "Deduct from stock ", h("span", { class: "opt", text: "(optional)" })),
         h("select", { id: "f-stock", value: d.stockId || "", onchange: function (e) { d.stockId = e.target.value; } },
-          h("option", { value: "", text: "Don't change my stock" }),
-          data.stock.map(function (it) { return h("option", { value: it.id, text: it.name + " (" + it.qty + " left)" }); })));
+          h("option", { value: "", text: "Don't change stock" }),
+          data.stock.map(function (it) { return h("option", { value: it.id, text: it.name + " (" + it.qty + " in stock)" }); })));
     }
 
     var form = h("form", { novalidate: true, onsubmit: submitEntry },
       h("div", { class: "grid-2" },
         h("div", { class: "field" }, h("label", { for: "f-date", text: "Date" }), dateIn),
         h("div", { class: "field" },
-          h("label", { for: "f-amount", text: isRev ? "Money you received" : "Money you spent" }),
+          h("label", { for: "f-amount", text: isRev ? "Sale amount" : "Cost amount" }),
           h("div", { class: "input-group" }, h("span", { class: "affix pre", text: cur() }), amountIn))),
       extra,
       stockField,
@@ -501,10 +511,10 @@
     var errorEl = qs("#form-error");
     var amount = parseFloat(d.amount);
     var err = null, target = null;
-    if (!C.validDate(d.date)) { err = "Pick a date."; target = "f-date"; }
-    else if (!isFinite(amount) || amount <= 0) { err = "Enter an amount above 0."; target = "f-amount"; }
-    else if (isRev && d.qty !== "" && !(parseFloat(d.qty) > 0)) { err = "Number sold should be above 0."; target = "f-qty"; }
-    else if (isRev && d.stockId && d.qty === "") { err = "Enter how many you sold so your stock can go down."; target = "f-qty"; }
+    if (!C.validDate(d.date)) { err = "Choose a date."; target = "f-date"; }
+    else if (!isFinite(amount) || amount <= 0) { err = "Enter an amount greater than 0."; target = "f-amount"; }
+    else if (isRev && d.qty !== "" && !(parseFloat(d.qty) > 0)) { err = "Quantity must be greater than 0."; target = "f-qty"; }
+    else if (isRev && d.stockId && d.qty === "") { err = "Enter the quantity sold so stock can be updated."; target = "f-qty"; }
     if (err) { errorEl.textContent = err; focusId(target); return; }
 
     var entry = { id: S.newId(), date: d.date, type: ui.entryType, category: isRev ? "sales" : d.category, amount: Math.round(amount * 100) / 100, note: "" };
@@ -533,9 +543,9 @@
     var LIMIT = 8;
     var shown = ui.showAll ? list : list.slice(0, LIMIT);
     card.appendChild(h("div", { class: "card-head" },
-      h("h3", { text: "Your sales and costs" }),
+      h("h3", { text: "Transactions" }),
       list.length ? h("span", { class: "count-badge", text: String(list.length) }) : null));
-    if (!list.length) { card.appendChild(emptyState("bars", "Nothing here yet", "Add your first sale or cost above and it will show up here.")); return; }
+    if (!list.length) { card.appendChild(emptyState("bars", "No transactions yet", "Sales and costs you record will appear here.")); return; }
     card.appendChild(h("ul", { class: "entries" }, shown.map(entryRow)));
     if (list.length > LIMIT) {
       card.appendChild(h("div", { class: "btn-row" },
@@ -550,7 +560,7 @@
     var title = isRev ? "Sale" + (e.qty ? " · " + e.qty + " " + (e.qty === 1 ? biz().item : itemsWord) : "") : C.catInfo(e.category).label;
     var pending = ui.pendingDelete === e.id;
     return h("li", { class: "entry" },
-      h("span", { class: "entry-ico " + (isRev ? "rev" : "cost"), "aria-hidden": "true", text: CAT_EMOJI[e.category] || (isRev ? "💵" : "🧾") }),
+      h("span", { class: "entry-ico " + (isRev ? "rev" : "cost"), "aria-hidden": "true" }, icon(isRev ? "up" : "down")),
       h("div", { class: "entry-main" },
         h("div", { class: "entry-title", text: title }),
         h("div", { class: "entry-sub", text: shortDate(e.date) + (e.note ? " · " + e.note : "") })),
@@ -583,8 +593,8 @@
   function fillCosts(card) {
     clear(card);
     var cats = C.costByCategory(data.entries);
-    card.appendChild(h("div", { class: "card-head" }, h("h3", { text: "Where your money goes" })));
-    if (!cats.length) { card.appendChild(emptyState("bars", "No costs yet", "When you add what you spend, you'll see which costs are biggest.")); return; }
+    card.appendChild(h("div", { class: "card-head" }, h("h3", { text: "Costs by category" })));
+    if (!cats.length) { card.appendChild(emptyState("bars", "No costs recorded", "Your costs will be broken down by category here.")); return; }
     card.appendChild(h("div", { class: "bars" }, cats.map(function (c, i) {
       return h("div", null,
         h("div", { class: "bar-row-top" },
@@ -633,10 +643,10 @@
     if (groups.length > 1) {
       var d = groups[groups.length - 1].profit - groups[groups.length - 2].profit;
       delta = h("span", { class: "delta " + (d >= 0 ? "up" : "down") },
-        (d >= 0 ? "▲ " : "▼ ") + money(Math.abs(d)) + " vs last " + pw());
+        (d >= 0 ? "▲ " : "▼ ") + money(Math.abs(d)) + " vs previous " + pw());
     }
     var hero = h("div", { class: "hero " + (k.profit >= 0 ? "good" : "bad") },
-      h("div", { class: "hero-top" }, h("span", { class: "big-label", text: "Profit so far" }), delta),
+      h("div", { class: "hero-top" }, h("span", { class: "big-label", text: "Total profit" }), delta),
       h("div", { class: "big-value", text: money(k.profit) }),
       h("div", { class: "mini-stats hide-mobile" },
         mini("Sales", money(k.revenue)), mini("Costs", money(k.costs)), mini("Margin", k.margin === null ? "–" : C.fmtPct(k.margin))));
@@ -644,7 +654,7 @@
     card.appendChild(h("div", { class: "controls" },
       periodSeg(true),
       h("div", { class: "seg seg-small", role: "group", "aria-label": "Chart type" },
-        h("button", { type: "button", "aria-pressed": String(mode === "period"), text: "Each " + pw(), onclick: function () { ui.chartMode = "period"; renderSide(); } }),
+        h("button", { type: "button", "aria-pressed": String(mode === "period"), text: "Per " + pw(), onclick: function () { ui.chartMode = "period"; renderSide(); } }),
         h("button", { type: "button", "aria-pressed": String(mode === "running"), text: "Running total", onclick: function () { ui.chartMode = "running"; renderSide(); } }))));
     var fig = figure(buildChart(groups, mode, baseGroups));
     if (ui.fresh) { fig.classList.add("anim"); ui.fresh = false; }
@@ -654,8 +664,8 @@
       var recovered = Math.min(100, (k.revenue / k.costs) * 100);
       var done = k.profit >= 0;
       var wrap = h("div", { class: "hide-mobile" },
-        h("div", { class: "progress-row" }, h("span", { text: "Break-even" }), h("span", { text: done ? "Reached ✓" : Math.floor(recovered) + "% of costs earned back" })),
-        h("div", { class: "progress" + (done ? " done" : ""), role: "img", "aria-label": Math.floor(recovered) + " percent of costs earned back" }, h("div", { style: "width:" + recovered + "%" })));
+        h("div", { class: "progress-row" }, h("span", { text: "Break-even progress" }), h("span", { text: done ? "Reached" : Math.floor(recovered) + "% of costs recovered" })),
+        h("div", { class: "progress" + (done ? " done" : ""), role: "img", "aria-label": Math.floor(recovered) + " percent of costs recovered" }, h("div", { style: "width:" + recovered + "%" })));
       card.appendChild(wrap);
     }
     sideEl.appendChild(card);
@@ -667,7 +677,7 @@
      TAB 2: Stock left
      ============================================================ */
 
-  var STOCK_WORDS = { ok: "Plenty", low: "Running low", out: "Sold out" };
+  var STOCK_WORDS = { ok: "In stock", low: "Low stock", out: "Out of stock" };
 
   function stockItem(id) { return data.stock.filter(function (it) { return it.id === id; })[0]; }
 
@@ -685,23 +695,23 @@
       return h("button", { type: "button", class: "step-btn", id: id, "aria-label": aria, text: label,
         onclick: function () { setStockQty(it, it.qty + delta); renderStock(); focusId(id); } });
     }
-    var qtyIn = h("input", { type: "number", min: "0", step: "1", inputmode: "numeric", class: "qty-in", "aria-label": "Amount of " + it.name + " in stock", value: it.qty,
+    var qtyIn = h("input", { type: "number", min: "0", step: "1", inputmode: "numeric", class: "qty-in", "aria-label": "Quantity of " + it.name + " in stock", value: it.qty,
       onchange: function (e) { setStockQty(it, parseFloat(e.target.value)); renderStock(); } });
-    var lowIn = h("input", { type: "number", min: "0", step: "1", inputmode: "numeric", class: "low-in", "aria-label": "Warn me when " + it.name + " is at or below", value: it.low,
+    var lowIn = h("input", { type: "number", min: "0", step: "1", inputmode: "numeric", class: "low-in", "aria-label": "Low-stock alert level for " + it.name, value: it.low,
       onchange: function (e) { var v = Math.floor(parseFloat(e.target.value)); it.low = isFinite(v) && v > 0 ? v : 0; persist(); renderStock(); } });
 
     return h("div", { class: "stock-item " + st, "data-stock": it.id },
       h("div", { class: "stock-top" },
         h("h4", { text: it.name }),
         h("span", { class: "status " + st, text: STOCK_WORDS[st] })),
-      h("div", { class: "stock-qty" }, h("span", { class: "stock-num", text: String(it.qty) }), h("span", { class: "stock-left", text: "left to sell" })),
+      h("div", { class: "stock-qty" }, h("span", { class: "stock-num", text: String(it.qty) }), h("span", { class: "stock-left", text: "in stock" })),
       h("div", { class: "level", role: "img", "aria-label": pct + " percent of full stock" }, h("div", { class: "level-fill", style: "width:" + Math.max(st === "out" ? 0 : 4, pct) + "%" })),
       h("div", { class: "stock-controls" },
         step("−", "One fewer " + it.name, -1, "sm-" + it.id), qtyIn, step("+", "One more " + it.name, 1, "sp-" + it.id),
         h("button", { type: "button", class: "btn btn-secondary btn-small", text: "+ 10", "aria-label": "Restock 10 " + it.name, onclick: function () { setStockQty(it, it.qty + 10); renderStock(); } })),
       h("div", { class: "stock-foot" },
-        h("label", { class: "warn-at" }, "Warn me at ", lowIn),
-        it.cost > 0 ? h("span", { class: "muted small", text: "Worth " + money(it.qty * it.cost) }) : null,
+        h("label", { class: "warn-at" }, "Low-stock alert at ", lowIn),
+        it.cost > 0 ? h("span", { class: "muted small", text: "Value " + money(it.qty * it.cost) }) : null,
         h("button", { type: "button", class: "icon-btn" + (pending ? " confirm" : ""), "aria-label": pending ? "Confirm remove " + it.name : "Remove " + it.name,
           text: pending ? "Remove?" : "✕", onclick: function () { askStockDelete(it.id); } })));
   }
@@ -723,13 +733,13 @@
     var errorEl = h("p", { class: "error", id: "stock-error", role: "alert" });
     var nameIn = h("input", { id: "st-name", type: "text", maxlength: "40", placeholder: "Item name", autocomplete: "off" });
     var qtyIn = h("input", { id: "st-qty", type: "number", min: "0", step: "1", inputmode: "numeric", placeholder: "0" });
-    var lowIn = h("input", { id: "st-low", type: "number", min: "0", step: "1", inputmode: "numeric", placeholder: "auto" });
+    var lowIn = h("input", { id: "st-low", type: "number", min: "0", step: "1", inputmode: "numeric", placeholder: "Auto" });
     var costIn = h("input", { id: "st-cost", type: "number", min: "0", step: "any", inputmode: "decimal", placeholder: "0" });
     return h("form", { class: "card", novalidate: true, onsubmit: function (ev) {
         ev.preventDefault();
         var name = nameIn.value.trim(), qty = Math.floor(parseFloat(qtyIn.value));
-        if (!name) { errorEl.textContent = "Give the item a name."; nameIn.focus(); return; }
-        if (!isFinite(qty) || qty < 0) { errorEl.textContent = "Enter how many you have (0 or more)."; qtyIn.focus(); return; }
+        if (!name) { errorEl.textContent = "Enter an item name."; nameIn.focus(); return; }
+        if (!isFinite(qty) || qty < 0) { errorEl.textContent = "Enter a quantity of 0 or more."; qtyIn.focus(); return; }
         var low = Math.floor(parseFloat(lowIn.value));
         if (!isFinite(low) || low < 0) low = Math.max(1, Math.round(qty * 0.25));
         var cost = parseFloat(costIn.value);
@@ -737,39 +747,39 @@
         persist(); renderStock(); focusId("st-name");
       } },
       h("div", { class: "card-head" }, h("h3", { text: "Add an item" })),
-      h("div", { class: "field" }, h("label", { for: "st-name", text: "What are you selling?" }), nameIn),
+      h("div", { class: "field" }, h("label", { for: "st-name", text: "Item name" }), nameIn),
       h("div", { class: "grid-2" },
-        h("div", { class: "field" }, h("label", { for: "st-qty", text: "How many do you have?" }), qtyIn),
-        h("div", { class: "field" }, h("label", { for: "st-low" }, "Warn me at ", h("span", { class: "opt", text: "(optional)" })), lowIn)),
-      h("div", { class: "field" }, h("label", { for: "st-cost" }, "What each one cost you ", h("span", { class: "opt", text: "(optional)" })),
+        h("div", { class: "field" }, h("label", { for: "st-qty", text: "Quantity in stock" }), qtyIn),
+        h("div", { class: "field" }, h("label", { for: "st-low" }, "Low-stock alert ", h("span", { class: "opt", text: "(optional)" })), lowIn)),
+      h("div", { class: "field" }, h("label", { for: "st-cost" }, "Cost per unit ", h("span", { class: "opt", text: "(optional)" })),
         h("div", { class: "input-group" }, h("span", { class: "affix pre", text: cur() }), costIn)),
       errorEl,
-      h("button", { type: "submit", class: "btn", text: "Add to stock" }));
+      h("button", { type: "submit", class: "btn", text: "Add item" }));
   }
 
-  function statCard(cls, icon, label, value, sub) {
+  function statCard(cls, ico, label, value, sub) {
     return h("div", { class: "stat " + cls },
-      h("span", { class: "stat-ico", "aria-hidden": "true", text: icon }),
+      h("span", { class: "stat-ico", "aria-hidden": "true" }, icon(ico)),
       h("div", null, h("div", { class: "stat-label", text: label }), h("div", { class: "stat-value", text: value }), sub ? h("div", { class: "stat-sub", text: sub }) : null));
   }
 
   function renderStock() {
     var root = clear(qs("#tab-stock"));
     var sum = C.stockSummary(data.stock);
-    root.appendChild(hello("Stock left", "Know what you have ready to sell, and get a nudge before you run out."));
+    root.appendChild(hello("Stock", "Track how many of each item you have left to sell."));
 
     if (data.stock.length) {
       root.appendChild(h("div", { class: "stat-row", id: "stock-stats" },
-        statCard("s-green", "📦", "Items tracked", String(sum.items), sum.units + " units in total"),
-        statCard("s-yellow", "⏳", "Running low", String(sum.low), sum.low ? "Time to restock" : "All good"),
-        statCard("s-coral", "🚫", "Sold out", String(sum.out), sum.out ? "Customers can't buy these" : "Nothing missing"),
-        statCard("s-blue", "💼", "Stock value", sum.value > 0 ? money(sum.value) : "–", sum.value > 0 ? "at what you paid" : "Add costs to see this")));
+        statCard("s-green", "box", "Items tracked", String(sum.items), sum.units + " units in total"),
+        statCard("s-yellow", "clock", "Low stock", String(sum.low), sum.low ? "At or below alert level" : "None"),
+        statCard("s-coral", "out", "Out of stock", String(sum.out), sum.out ? "Unavailable to customers" : "None"),
+        statCard("s-blue", "wallet", "Stock value", sum.value > 0 ? money(sum.value) : "–", sum.value > 0 ? "At cost" : "Add unit costs to see this")));
     }
 
     var list;
     if (!data.stock.length) {
-      list = h("div", { class: "card" }, emptyState("box", "No stock tracked yet", "Add your first item, like \"" + biz().items + "\", and ProfitPal will warn you before you run out.",
-        h("button", { type: "button", class: "btn btn-secondary", id: "stock-example", text: "Add example items", onclick: function () { data.stock = S.exampleStock(); persist(); renderStock(); } })));
+      list = h("div", { class: "card" }, emptyState("box", "No items yet", "Add an item to track how many you have left and get an alert when stock runs low.",
+        h("button", { type: "button", class: "btn btn-secondary", id: "stock-example", text: "Load example items", onclick: function () { data.stock = S.exampleStock(); persist(); renderStock(); } })));
     } else {
       var order = { out: 0, low: 1, ok: 2 };
       var sorted = data.stock.slice().sort(function (a, b) { return order[C.stockStatus(a)] - order[C.stockStatus(b)]; });
@@ -789,7 +799,7 @@
 
   function fieldsFor(type) {
     var c = cur(), b = biz();
-    var setup = { key: "fixed", label: "Set-up cost", optional: true, unit: c, side: "pre", def: "", ph: "0" };
+    var setup = { key: "fixed", label: "Set-up costs", optional: true, unit: c, side: "pre", def: "", ph: "0" };
     switch (type) {
       case "percent":
         return [{ key: "discount", label: "Discount", unit: "%", side: "post", def: "20", ph: "20" }, setup];
@@ -798,11 +808,11 @@
       case "bogo":
         return [
           { key: "buy", label: "Customer buys", unit: b.items, side: "post", def: "1", ph: "1" },
-          { key: "free", label: "…and gets free", unit: b.items, side: "post", def: "1", ph: "1" },
+          { key: "free", label: "and gets free", unit: b.items, side: "post", def: "1", ph: "1" },
           setup];
       case "bundle":
         return [
-          { key: "bundlePrice", label: "Price of the whole bundle", unit: c, side: "pre", def: "", ph: "0" },
+          { key: "bundlePrice", label: "Bundle price", unit: c, side: "pre", def: "", ph: "0" },
           { key: "a1price", label: "Extra item 1: normal price", unit: c, side: "pre", def: "", ph: "0" },
           { key: "a1cost", label: "Extra item 1: your cost", unit: c, side: "pre", def: "", ph: "0" },
           { key: "a2price", label: "Extra item 2: normal price", optional: true, unit: c, side: "pre", def: "", ph: "" },
@@ -810,14 +820,14 @@
           setup];
       case "sample":
         return [
-          { key: "samples", label: "Number of " + b.samples + " you give out", def: "20", ph: "20" },
-          { key: "sampleCost", label: "Cost of each one", optional: true, unit: c, side: "pre", def: "", ph: "= cost of an item" },
+          { key: "samples", label: "Number of " + b.samples + " given out", def: "20", ph: "20" },
+          { key: "sampleCost", label: "Cost per sample", optional: true, unit: c, side: "pre", def: "", ph: "Same as item cost" },
           { key: "conversion", label: "Share who become customers", unit: "%", side: "post", def: "10", ph: "10" },
-          { key: "repeat", label: "Times each new customer buys", unit: "times", side: "post", def: "2", ph: "2" },
+          { key: "repeat", label: "Purchases per new customer", unit: "times", side: "post", def: "2", ph: "2" },
           setup];
       case "stamp":
         return [
-          { key: "stamps", label: "Purchases for a free reward", unit: "purchases", side: "post", def: "5", ph: "5" },
+          { key: "stamps", label: "Purchases needed for a reward", unit: "purchases", side: "post", def: "5", ph: "5" },
           { key: "share", label: "Share of customers who join", unit: "%", side: "post", def: "50", ph: "50" },
           setup];
       default:
@@ -883,16 +893,16 @@
       return { idx: idx, idea: idea, r: C.calcPromo(idea.type, basics, toCalcParams(slotFromIdea(idea))) };
     }).filter(function (p) { return p.r.error || p.r.feasible; }).slice(0, 3);
 
-    box.appendChild(h("div", { class: "card-head" }, h("h3", { text: "What stage are you at?" })));
-    box.appendChild(h("div", { class: "stages", role: "group", "aria-label": "Stage of your business" }, B.STAGES.map(function (s) {
+    box.appendChild(h("div", { class: "card-head" }, h("h3", { text: "Business stage" })));
+    box.appendChild(h("div", { class: "stages", role: "group", "aria-label": "Business stage" }, B.STAGES.map(function (s) {
       return h("button", { type: "button", id: "stage-" + s.id, class: "stage", "aria-pressed": String(s.id === st),
         onclick: function () { data.settings.stage = s.id; persist(); updatePromoResults(); focusId("stage-" + s.id); } },
-        h("span", { class: "stage-emoji", "aria-hidden": "true", text: s.emoji }), h("span", { text: s.label }));
+        h("span", { text: s.label }));
     })));
 
-    var head = h("div", { class: "card-head", style: "margin-top:16px" }, h("h3", { text: "Best fit for " + b.label.toLowerCase() }));
+    var head = h("div", { class: "card-head", style: "margin-top:16px" }, h("h3", { text: "Recommended for " + b.label.toLowerCase() }));
     if (picks.length > 1) {
-      head.appendChild(h("button", { type: "button", class: "btn btn-small", id: "compare-top", text: "Compare these " + picks.length, onclick: function () {
+      head.appendChild(h("button", { type: "button", class: "btn btn-small", id: "compare-top", text: "Compare top " + picks.length, onclick: function () {
         state.slots = picks.map(function (p) { return slotFromIdea(p.idea); });
         persist(); renderPromo();
       } }));
@@ -902,8 +912,8 @@
     box.appendChild(h("div", { class: "recs" }, picks.map(function (p, i) {
       var r = p.r, num = "";
       if (!r.error) {
-        if (r.type === "sample") num = r.extraSales + " customers to win";
-        else num = r.extraSales === 0 ? "No extra sales needed" : "+" + r.extraSales + " extra " + biz().items + " / " + pw();
+        if (r.type === "sample") num = r.extraSales + " new " + C.plural(r.extraSales, "customer") + " needed";
+        else num = r.extraSales === 0 ? "No extra sales needed" : r.extraSales + " extra " + biz().items + " per " + pw();
       }
       return h("div", { class: "rec-row" + (i === 0 ? " top" : "") },
         h("div", { class: "rec-main" },
@@ -916,7 +926,7 @@
     var shown = picks.map(function (p) { return p.idx; });
     var more = b.ideas.filter(function (idea, idx) { return shown.indexOf(idx) < 0; });
     if (more.length) {
-      box.appendChild(h("div", { class: "rec-more-label", text: "More ideas" }));
+      box.appendChild(h("div", { class: "rec-more-label", text: "Other options" }));
       box.appendChild(h("div", { class: "chips" }, more.map(function (idea) {
         return h("button", { type: "button", class: "idea", text: "+ " + idea.name, onclick: function () { addIdea(idea); } });
       })));
@@ -928,8 +938,8 @@
     var state = promoState();
     var b = biz();
     var left = h("div", { class: "col" });
-    promoSide = h("aside", { class: "side", "aria-label": "Promo graph" });
-    root.appendChild(hello("Promo planner", "Test a deal before you run it, and see how many extra customers it needs to pay for itself."));
+    promoSide = h("aside", { class: "side", "aria-label": "Promotion chart" });
+    root.appendChild(hello("Promotions", "Compare promotions and see how many extra sales each one needs to cover its cost."));
     root.appendChild(h("div", { class: "layout" }, left, promoSide));
 
     recBox = h("div", { class: "card" });
@@ -939,7 +949,7 @@
     state.slots.forEach(function (slot, i) { left.appendChild(slotCard(state, slot, i)); });
     if (state.slots.length < 3) {
       left.appendChild(h("div", { class: "btn-row", style: "margin:0 0 16px" },
-        h("button", { type: "button", class: "btn btn-secondary", text: "+ Compare another promo", onclick: function () {
+        h("button", { type: "button", class: "btn btn-secondary", text: "Add another promotion", onclick: function () {
           var used = state.slots.map(function (s) { return s.type; });
           var pick = ["percent", "bogo", "bundle", "sample", "stamp", "dollar"].filter(function (t) { return used.indexOf(t) < 0; })[0] || "percent";
           state.slots.push(newSlot(pick));
@@ -965,28 +975,28 @@
 
     return h("div", { class: "card" },
       h("div", { class: "card-head" }, h("h3", { text: "Your numbers" }),
-        haveSug ? h("button", { type: "button", class: "btn btn-secondary btn-small", text: "Use my tracker numbers", onclick: function () {
+        haveSug ? h("button", { type: "button", class: "btn btn-secondary btn-small", text: "Use my recorded figures", onclick: function () {
           if (sug.price !== null) bs.price = String(sug.price);
           if (sug.unitCost !== null) bs.cost = String(sug.unitCost);
           if (sug.baseline !== null) bs.baseline = String(sug.baseline);
           persist(); renderPromo();
         } }) : null),
       h("div", { class: "grid-3" },
-        numField("price", "Price of one " + b.item, cur()),
-        numField("cost", "Cost of one " + b.item, cur()),
+        numField("price", "Price per " + b.item, cur()),
+        numField("cost", "Cost per " + b.item, cur()),
         numField("baseline", b.items.charAt(0).toUpperCase() + b.items.slice(1) + " sold per " + pw(), "")));
   }
 
   function slotCard(state, slot, index) {
-    var typeSel = h("select", { id: "slot-type-" + index, "aria-label": "Promo type", value: slot.type,
+    var typeSel = h("select", { id: "slot-type-" + index, "aria-label": "Promotion type", value: slot.type,
       onchange: function (e) { slot.type = e.target.value; slot.name = typeLabel(slot.type); slot.params = defaultParams(slot.type); persist(); renderPromo(); focusId("slot-type-" + index); } },
       C.PROMO_TYPES.map(function (t) { return h("option", { value: t.id, text: typeLabel(t.id) }); }));
 
     return h("div", { class: "card promo-card c" + index },
       h("div", { class: "card-head" },
-        h("h3", { text: "Promo " + "ABC".charAt(index) + ": " + slot.name }),
+        h("h3", { text: "Promotion " + "ABC".charAt(index) + ": " + slot.name }),
         state.slots.length > 1
-          ? h("button", { type: "button", class: "btn btn-danger btn-small", text: "Remove", "aria-label": "Remove promo " + "ABC".charAt(index),
+          ? h("button", { type: "button", class: "btn btn-danger btn-small", text: "Remove", "aria-label": "Remove promotion " + "ABC".charAt(index),
               onclick: function () { state.slots.splice(index, 1); persist(); renderPromo(); } })
           : null),
       h("div", { class: "field" }, typeSel),
@@ -1018,15 +1028,15 @@
     var legend = h("div", { class: "legend" }, results.map(function (r, i) {
       var slot = state.slots[i];
       var right;
-      if (r.error) right = h("div", { class: "legend-num" }, h("small", { text: "Fill in the numbers" }));
+      if (r.error) right = h("div", { class: "legend-num" }, h("small", { text: "Enter your numbers" }));
       else if (!r.feasible) right = h("div", { class: "legend-num" }, h("span", { class: "badge badge-loss", text: "Loses money" }));
       else {
-        var unit = r.type === "sample" ? "customers to win" : "extra " + biz().items + " / " + pw();
+        var unit = r.type === "sample" ? "new customers needed" : "extra " + biz().items + " per " + pw();
         right = h("div", { class: "legend-num" },
-          r.extraSales === 0 ? "None needed" : "+" + r.extraSales,
+          r.extraSales === 0 ? "None needed" : String(r.extraSales),
           h("small", { text: (r.extraSales === 0 ? "" : unit + " · ") + (r.growthPct === null ? "" : "+" + C.fmtPct(r.growthPct)) }),
           h("span", { class: "badge badge-" + r.risk.level, text: r.risk.label }),
-          i === cmp.bestIndex && results.length > 1 ? h("span", { class: "badge badge-best", text: "Safest" }) : null);
+          i === cmp.bestIndex && results.length > 1 ? h("span", { class: "badge badge-best", text: "Lowest risk" }) : null);
       }
       return h("div", { class: "legend-row" + (i === cmp.bestIndex && results.length > 1 ? " best" : "") },
         h("span", { class: "swatch c" + i }),
@@ -1035,7 +1045,7 @@
     }));
 
     promoSide.appendChild(h("div", { class: "card" },
-      h("div", { class: "card-head" }, h("h3", { text: "Where each promo pays off" })),
+      h("div", { class: "card-head" }, h("h3", { text: "Break-even by promotion" })),
       figure(buildPromoChart(results, C.num(state.basics.baseline))),
       legend));
   }
@@ -1047,10 +1057,10 @@
   function renderLearn() {
     var root = clear(qs("#tab-learn"));
     var dl = h("dl", { class: "gloss" });
-    var search = h("input", { id: "gloss-search", type: "search", placeholder: "Search, e.g. margin", "aria-label": "Search the glossary", value: ui.glossFilter,
+    var search = h("input", { id: "gloss-search", type: "search", placeholder: "Search terms", "aria-label": "Search the glossary", value: ui.glossFilter,
       oninput: function (e) { ui.glossFilter = e.target.value; fillGlossary(dl); } });
     root.appendChild(h("div", { class: "narrow" },
-      hello("Learn the lingo", "Plain-English meanings for the money words you'll see in ProfitPal."),
+      hello("Glossary", "Definitions of the terms used in ProfitPal."),
       h("div", { class: "field search-field" }, search),
       dl));
     fillGlossary(dl);
@@ -1064,7 +1074,7 @@
       var g = G[k];
       return (g.name + " " + g.short + " " + g.long).toLowerCase().indexOf(q) >= 0;
     });
-    if (!keys.length) dl.appendChild(emptyState("bars", "No matches", "Try a shorter word, like \"profit\" or \"cost\"."));
+    if (!keys.length) dl.appendChild(emptyState("bars", "No matching terms", "Try a different search."));
     keys.forEach(function (k) {
       dl.appendChild(h("div", { class: "gloss-item" },
         h("dt", { text: G[k].name }),
@@ -1113,11 +1123,11 @@
     var root = clear(qs("#tab-settings"));
     var wrap = h("div", { class: "narrow" });
     root.appendChild(wrap);
-    wrap.appendChild(hello("Settings", "Make ProfitPal fit your business. Everything is saved on this device."));
+    wrap.appendChild(hello("Settings", "Business details, display options and data. Everything is stored on this device."));
 
     var typeSel = h("select", { id: "s-type", value: data.settings.businessType,
       onchange: function (e) { chooseBusiness(e.target.value); showTab("settings"); } },
-      B.LIST.map(function (b) { return h("option", { value: b.id, text: b.emoji + " " + b.label }); }));
+      B.LIST.map(function (b) { return h("option", { value: b.id, text: b.label }); }));
     var nameIn = h("input", { id: "s-name", type: "text", maxlength: "40", placeholder: "Business name", value: data.settings.businessName || "",
       oninput: function (e) { data.settings.businessName = e.target.value; persist(); updateHeader(); } });
     var curIn = h("input", { id: "s-cur", type: "text", maxlength: "4", list: "currencies", value: cur(), style: "max-width:140px",
@@ -1125,10 +1135,10 @@
     var curList = h("datalist", { id: "currencies" }, ["$", "S$", "£", "€", "¥", "₹", "RM", "₱", "A$", "NZ$"].map(function (c) { return h("option", { value: c }); }));
 
     wrap.appendChild(h("div", { class: "card" },
-      h("div", { class: "field" }, h("label", { for: "s-type", text: "Type of business" }), typeSel),
+      h("div", { class: "field" }, h("label", { for: "s-type", text: "Business type" }), typeSel),
       h("div", { class: "field" }, h("label", { for: "s-name", text: "Business name" }), nameIn),
       h("div", { class: "field" }, h("label", { for: "s-cur", text: "Currency symbol" }), curIn, curList),
-      h("div", { class: "field" }, h("span", { class: "label", text: "Show results by" }), periodSeg(false))));
+      h("div", { class: "field" }, h("span", { class: "label", text: "Reporting period" }), periodSeg(false))));
 
     var fileIn = h("input", { type: "file", accept: ".json,application/json", id: "restore-file", hidden: true, onchange: restoreBackup });
     wrap.appendChild(h("div", { class: "card" },
@@ -1137,13 +1147,13 @@
         h("button", { type: "button", class: "btn", text: "Download backup", onclick: function () { download("profitpal-backup-" + todayStr() + ".json", S.exportJson(data), "application/json"); } }),
         h("button", { type: "button", class: "btn btn-secondary", text: "Restore backup", onclick: function () { fileIn.click(); } }), fileIn),
       h("div", { class: "btn-row" },
-        h("button", { type: "button", class: "btn btn-secondary", disabled: !data.entries.length, text: "Entries (CSV)", onclick: function () { download("profitpal-entries-" + todayStr() + ".csv", entriesCsv(), "text/csv"); } }),
-        h("button", { type: "button", class: "btn btn-secondary", disabled: !data.entries.length, text: "Summary by " + pw() + " (CSV)", onclick: function () { download("profitpal-summary-" + todayStr() + ".csv", summaryCsv(), "text/csv"); } }))));
+        h("button", { type: "button", class: "btn btn-secondary", disabled: !data.entries.length, text: "Export transactions (CSV)", onclick: function () { download("profitpal-entries-" + todayStr() + ".csv", entriesCsv(), "text/csv"); } }),
+        h("button", { type: "button", class: "btn btn-secondary", disabled: !data.entries.length, text: "Export " + ({ day: "daily", week: "weekly", month: "monthly" })[period()] + " summary (CSV)", onclick: function () { download("profitpal-summary-" + todayStr() + ".csv", summaryCsv(), "text/csv"); } }))));
 
     wrap.appendChild(h("div", { class: "card" },
       h("div", { class: "btn-row", style: "margin-top:0" },
-        h("button", { type: "button", class: "btn btn-secondary", text: "Add example data", onclick: loadExample }),
-        h("button", { type: "button", class: "btn btn-danger", text: "Delete everything", onclick: deleteAll }))));
+        h("button", { type: "button", class: "btn btn-secondary", text: "Load example data", onclick: loadExample }),
+        h("button", { type: "button", class: "btn btn-danger", text: "Delete all data", onclick: deleteAll }))));
   }
 
   function restoreBackup(e) {
@@ -1153,12 +1163,12 @@
     reader.onload = function () {
       try {
         var restored = S.importJson(String(reader.result));
-        if (!window.confirm("Replace everything in ProfitPal with this backup (" + restored.entries.length + " entries)?")) return;
+        if (!window.confirm("Replace all current data with this backup (" + restored.entries.length + " transactions)?")) return;
         data = restored;
         applyBusiness(); persist(); ui.draft = null;
         route("settings");
       } catch (err) {
-        window.alert("That file couldn't be read: " + err.message);
+        window.alert("This file could not be read: " + err.message);
       }
     };
     reader.readAsText(file);
@@ -1166,7 +1176,7 @@
   }
 
   function deleteAll() {
-    if (!window.confirm("Delete ALL your sales, costs, stock and promo plans? This can't be undone.")) return;
+    if (!window.confirm("Delete all sales, costs, stock and promotion plans? This cannot be undone.")) return;
     data = S.emptyData();
     data.welcomed = true;
     ui.draft = null;

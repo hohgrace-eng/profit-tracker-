@@ -13,11 +13,11 @@
 
   // kind: "variable" = grows with every sale (this is COGS), "fixed" = doesn't.
   var COST_CATEGORIES = [
-    { id: "materials", label: "Ingredients / materials", kind: "variable" },
+    { id: "materials", label: "Ingredients and materials", kind: "variable" },
     { id: "packaging", label: "Packaging", kind: "variable" },
-    { id: "marketing", label: "Marketing & ads", kind: "fixed" },
-    { id: "fees", label: "Stall fees, rent & subscriptions", kind: "fixed" },
-    { id: "equipment", label: "Equipment & tools", kind: "fixed" },
+    { id: "marketing", label: "Marketing and advertising", kind: "fixed" },
+    { id: "fees", label: "Fees, rent and subscriptions", kind: "fixed" },
+    { id: "equipment", label: "Equipment and tools", kind: "fixed" },
     { id: "other", label: "Other", kind: "fixed" }
   ];
 
@@ -261,12 +261,12 @@
 
   function riskFromGrowth(g, feasible) {
     if (!feasible) return { level: "loss", label: "Loses money" };
-    if (g === null || g === undefined) return { level: "ok", label: "Check your sales" };
-    if (g <= 0.0001) return { level: "easy", label: "Safe" };
-    if (g <= 10) return { level: "easy", label: "Easy win" };
-    if (g <= 30) return { level: "ok", label: "Realistic" };
-    if (g <= 75) return { level: "stretch", label: "A stretch" };
-    return { level: "risky", label: "Risky" };
+    if (g === null || g === undefined) return { level: "ok", label: "Check your sales figures" };
+    if (g <= 0.0001) return { level: "easy", label: "Low risk" };
+    if (g <= 10) return { level: "easy", label: "Low risk" };
+    if (g <= 30) return { level: "ok", label: "Moderate risk" };
+    if (g <= 75) return { level: "stretch", label: "High risk" };
+    return { level: "risky", label: "Very high risk" };
   }
 
   function normaliseBasics(b) {
@@ -340,19 +340,19 @@
     var lines = [], warnings = [], headline;
 
     if (!feasible) {
-      headline = "At this price you'd lose money on every sale. More customers can't fix that.";
-      lines.push("Each sale would earn " + fmtMoney(m2, b.cur) + " after costs (your cost per item is " + fmtMoney(b.cost, b.cur) + ").");
+      headline = "At this price every sale loses money, so extra customers won't help.";
+      lines.push("Each sale would earn " + fmtMoney(m2, b.cur) + " after costs. Your cost per item is " + fmtMoney(b.cost, b.cur) + ".");
     } else {
       var growth = b.baseline > 0 ? (extra / b.baseline) * 100 : 0;
       headline = extra === 0
-        ? "No extra sales needed. This promo costs you nothing compared with normal."
-        : "You'd need about " + extra + " extra " + plural(extra, "sale") + " per " + pw + " (" + fmtPct(growth) + " more than usual) just to earn the same profit as now.";
-      lines.push("Each sale now earns " + fmtMoney(m2, b.cur) + " profit instead of " + fmtMoney(m, b.cur) + ".");
-      lines.push("That's " + Math.ceil(needed - 1e-9) + " sales per " + pw + " instead of your usual " + b.baseline + ".");
-      if (setup > 0) lines.push("This includes " + fmtMoney(setup, b.cur) + " of set-up cost (posters, ads, etc.).");
+        ? "No extra sales needed. This promotion doesn't reduce your profit."
+        : "You need about " + extra + " extra " + plural(extra, "sale") + " per " + pw + " (" + fmtPct(growth) + " more than usual) to match your current profit.";
+      lines.push("Profit per sale falls from " + fmtMoney(m, b.cur) + " to " + fmtMoney(m2, b.cur) + ".");
+      lines.push("Break-even is " + Math.ceil(needed - 1e-9) + " sales per " + pw + ", compared with your usual " + b.baseline + ".");
+      if (setup > 0) lines.push("Includes " + fmtMoney(setup, b.cur) + " in set-up costs, such as posters or ads.");
       var leak = b.baseline * (m - m2);
-      if (leak > 0) warnings.push("Your regular customers will use the deal too. That alone costs you about " + fmtMoney(leak, b.cur) + " per " + pw + " on sales you'd have made anyway.");
-      if (m2 < m * 0.5) warnings.push("Your profit per sale drops by more than half, so this deal is hard to make pay.");
+      if (leak > 0) warnings.push("Regular customers will use the offer too. This costs about " + fmtMoney(leak, b.cur) + " per " + pw + " on sales you would have made anyway.");
+      if (m2 < m * 0.5) warnings.push("Profit per sale falls by more than half, so this offer will be hard to recover.");
     }
 
     return buildResult({
@@ -367,7 +367,7 @@
     var type = isPercent ? "percent" : "dollar";
     var d = num(p.discount);
     var setup = Math.max(0, num(p.fixed));
-    if (d <= 0) return errorResult(type, isPercent ? "Enter a discount bigger than 0%." : "Enter a discount bigger than " + b.cur + "0.");
+    if (d <= 0) return errorResult(type, isPercent ? "Enter a discount above 0%." : "Enter a discount above " + b.cur + "0.");
     var newPrice, label;
     if (isPercent) {
       d = clamp(d, 0, 100);
@@ -395,20 +395,20 @@
     var label = "Buy " + X + " get " + Y + " free";
     var lines = [], warnings = [], headline;
 
-    lines.push("A \"sale\" here means one customer buying " + X + " and getting " + Y + " free.");
+    lines.push("Here, one sale means a customer buying " + X + " and getting " + Y + " free.");
     if (!feasible) {
-      headline = "Giving " + Y + " free " + plural(Y, "item") + " costs more than you make on the " + X + " they pay for, so you'd lose money on every sale.";
+      headline = "Giving away " + Y + " free " + plural(Y, "item") + " costs more than the profit on the " + X + " purchased, so every sale loses money.";
       lines.push("Each deal would earn " + fmtMoney(promoProfit, b.cur) + " after costs.");
     } else {
       var growth = (extra / b.baseline) * 100;
       headline = extra === 0
         ? "No extra sales needed to match your current profit."
-        : "You'd need about " + extra + " extra " + plural(extra, "sale") + " per " + pw + " (" + fmtPct(growth) + " more than usual) to earn the same profit as now.";
-      lines.push("Each deal earns " + fmtMoney(promoProfit, b.cur) + " instead of " + fmtMoney(baseProfit, b.cur) + ".");
-      lines.push("That's " + Math.ceil(needed - 1e-9) + " deals per " + pw + " instead of your usual " + b.baseline + ".");
-      if (setup > 0) lines.push("This includes " + fmtMoney(setup, b.cur) + " of set-up cost.");
+        : "You need about " + extra + " extra " + plural(extra, "sale") + " per " + pw + " (" + fmtPct(growth) + " more than usual) to match your current profit.";
+      lines.push("Each deal earns " + fmtMoney(promoProfit, b.cur) + ", compared with " + fmtMoney(baseProfit, b.cur) + " on a normal sale.");
+      lines.push("Break-even is " + Math.ceil(needed - 1e-9) + " deals per " + pw + ", compared with your usual " + b.baseline + ".");
+      if (setup > 0) lines.push("Includes " + fmtMoney(setup, b.cur) + " in set-up costs.");
       var leak = b.baseline * (baseProfit - promoProfit);
-      if (leak > 0) warnings.push("Regular customers will take the deal too, which costs you about " + fmtMoney(leak, b.cur) + " per " + pw + " on sales you'd have made anyway.");
+      if (leak > 0) warnings.push("Regular customers will use the offer too. This costs about " + fmtMoney(leak, b.cur) + " per " + pw + " on sales you would have made anyway.");
     }
 
     return buildResult({
@@ -426,8 +426,8 @@
     var bundlePrice = num(p.bundlePrice);
     var setup = Math.max(0, num(p.fixed));
     var pw = periodWord(b.period);
-    if (!addons.length) return errorResult("bundle", "Add at least one extra item to the bundle (its normal price and what it costs you).");
-    if (bundlePrice <= 0) return errorResult("bundle", "Enter the price you'd charge for the whole bundle.");
+    if (!addons.length) return errorResult("bundle", "Add at least one extra item to the bundle, with its normal price and your cost.");
+    if (bundlePrice <= 0) return errorResult("bundle", "Enter the price of the whole bundle.");
 
     var m = b.price - b.cost;
     var addonCost = addons.reduce(function (s, a) { return s + a.cost; }, 0);
@@ -441,24 +441,24 @@
     var label = "Bundle at " + fmtMoney(bundlePrice, b.cur);
     var lines = [], warnings = [], headline;
 
-    lines.push("We assume your normal customer buys just the main item today, and the bundle gets them to add the extras.");
+    lines.push("This assumes a typical customer currently buys only the main item, and the bundle adds the extras.");
     if (!feasible) {
-      headline = "The bundle price doesn't cover what all the items cost you, so you'd lose money on every bundle.";
+      headline = "The bundle price doesn't cover the cost of its items, so every bundle loses money.";
       lines.push("Each bundle would earn " + fmtMoney(promoProfit, b.cur) + " after costs.");
     } else {
       var growth = (extra / b.baseline) * 100;
       if (extra === 0) {
-        headline = "Each bundle earns more than your normal sale, so no extra customers are needed. You just need your regulars to choose it.";
+        headline = "Each bundle earns more profit than a normal sale, so no extra customers are needed as long as regulars choose it.";
       } else {
-        headline = "You'd need about " + extra + " extra " + plural(extra, "sale") + " per " + pw + " (" + fmtPct(growth) + " more than usual) to earn the same profit as now.";
+        headline = "You need about " + extra + " extra " + plural(extra, "sale") + " per " + pw + " (" + fmtPct(growth) + " more than usual) to match your current profit.";
       }
-      lines.push("Each bundle earns " + fmtMoney(promoProfit, b.cur) + " profit versus " + fmtMoney(m, b.cur) + " on a normal sale.");
-      if (setup > 0) lines.push("This includes " + fmtMoney(setup, b.cur) + " of set-up cost.");
-      if (saving > 0) lines.push("Customers save " + fmtMoney(saving, b.cur) + " (" + fmtPct((saving / normalTotal) * 100) + ") compared with buying everything separately.");
+      lines.push("Each bundle earns " + fmtMoney(promoProfit, b.cur) + " profit, compared with " + fmtMoney(m, b.cur) + " on a normal sale.");
+      if (setup > 0) lines.push("Includes " + fmtMoney(setup, b.cur) + " in set-up costs.");
+      if (saving > 0) lines.push("Customers save " + fmtMoney(saving, b.cur) + " (" + fmtPct((saving / normalTotal) * 100) + ") compared with buying the items separately.");
       var leak = b.baseline * (m - promoProfit);
-      if (leak > 0) warnings.push("If your regulars switch to the bundle without buying more, you lose about " + fmtMoney(leak, b.cur) + " per " + pw + ".");
+      if (leak > 0) warnings.push("If regular customers switch to the bundle without buying more, you lose about " + fmtMoney(leak, b.cur) + " per " + pw + ".");
     }
-    if (saving <= 0) warnings.push("The bundle costs the same as (or more than) buying the items separately, so customers won't see it as a deal.");
+    if (saving <= 0) warnings.push("The bundle costs the same as or more than buying separately, so customers may not see it as a deal.");
 
     return buildResult({
       type: "bundle", label: label, b: b, feasible: feasible, baseline: b.baseline,
@@ -472,7 +472,7 @@
   // Free samples: pure cost up front, paid back only by customers who come back and buy.
   function calcSamples(b, p) {
     var S = Math.round(num(p.samples));
-    if (S <= 0) return errorResult("sample", "Enter how many free samples you'd hand out.");
+    if (S <= 0) return errorResult("sample", "Enter how many free samples you will give out.");
     var cs = (p.sampleCost === undefined || p.sampleCost === null || p.sampleCost === "") ? b.cost : Math.max(0, num(p.sampleCost));
     var conv = clamp(num(p.conversion), 0, 100);
     var repeat = Math.max(1, num(p.repeat) || 1);
@@ -489,17 +489,17 @@
     var label = S + " free " + plural(S, "sample");
     var lines = [], warnings = [], headline;
 
-    lines.push("The samples (and set-up) cost you " + fmtMoney(total, b.cur) + " in total.");
+    lines.push("Samples and set-up cost " + fmtMoney(total, b.cur) + " in total.");
     if (!feasible) {
-      headline = "Even if every single person who tried a sample became a customer, you wouldn't earn back the cost.";
+      headline = "Even if everyone who tried a sample became a customer, you would not recover the cost.";
     } else {
-      headline = "You'd need about " + extra + " " + plural(extra, "sample") + "-trier" + (extra === 1 ? "" : "s") + " to become paying " + plural(extra, "customer") + " (" + fmtPct(requiredConv, 1) + " of everyone who gets a sample) to break even.";
-      lines.push("Each new customer earns you " + fmtMoney(repeat * m, b.cur) + " in profit over " + repeat + " " + plural(repeat, "purchase") + ".");
+      headline = "You need about " + extra + " paying " + plural(extra, "customer") + " from the samples (" + fmtPct(requiredConv, 1) + " of recipients) to break even.";
+      lines.push("Each new customer brings in " + fmtMoney(repeat * m, b.cur) + " profit over " + repeat + " " + plural(repeat, "purchase") + ".");
     }
     if (conv > 0) {
-      lines.push("If " + fmtPct(conv, 1) + " of people convert, you'd end up " + (expectedProfit >= 0 ? "about " + fmtMoney(expectedProfit, b.cur) + " ahead." : "about " + fmtMoney(-expectedProfit, b.cur) + " behind."));
+      lines.push("If " + fmtPct(conv, 1) + " of recipients become customers, you finish " + (expectedProfit >= 0 ? "about " + fmtMoney(expectedProfit, b.cur) + " ahead." : "about " + fmtMoney(-expectedProfit, b.cur) + " behind."));
     }
-    warnings.push("Customers from samples often buy over the following " + pw + "s, not all at once, so the payback is slower than a discount.");
+    warnings.push("Sample customers often buy over the following " + pw + "s rather than all at once, so payback is slower than with a discount.");
 
     var growth = feasible && b.baseline > 0 ? (extra / b.baseline) * 100 : null;
     var res = buildResult({
@@ -523,19 +523,19 @@
     var share = clamp(num(p.share), 0, 100);
     var setup = Math.max(0, num(p.fixed));
     var pw = periodWord(b.period);
-    if (share <= 0) return errorResult("stamp", "Enter roughly what share of your customers might join the card (more than 0%).");
+    if (share <= 0) return errorResult("stamp", "Enter roughly what share of customers might join the card (above 0%).");
 
     var m = b.price - b.cost;
     var rewardPerPurchase = b.cost / n;
     var m2 = m - rewardPerPurchase;
     var feasible = m2 > 0;
     var members = (b.baseline * share) / 100;
-    var label = "Buy " + n + ", get 1 free card";
+    var label = "Free reward after " + n + " purchases";
     var lines = [], warnings = [], headline, extra = null, uplift = null, needed = null;
 
-    lines.push("Every " + n + " purchases a member gets a free item that costs you " + fmtMoney(b.cost, b.cur) + ".");
+    lines.push("After every " + n + " purchases, a member gets a free item that costs you " + fmtMoney(b.cost, b.cur) + ".");
     if (!feasible) {
-      headline = "The free reward costs more than the profit from the " + n + " purchases that earn it, so the card loses money.";
+      headline = "The reward costs more than the profit from the " + n + " purchases that earn it, so the card loses money.";
     } else {
       var E = (members * m + setup) / m2 - members;
       extra = Math.max(0, Math.ceil(E - 1e-9));
@@ -545,10 +545,10 @@
       headline = extra === 0
         ? "No extra sales needed to cover the card."
         : "Members would need to buy about " + fmtPct(uplift) + " more often, around " + extra + " extra " + plural(extra, "sale") + " per " + pw + ", for the card to pay for itself.";
-      lines.push("The reward trims your profit on each member purchase from " + fmtMoney(m, b.cur) + " to " + fmtMoney(m2, b.cur) + ".");
-      lines.push("We assume about " + fmtPct(share) + " of your " + b.baseline + " normal sales (" + Math.round(members) + ") come from card members.");
-      if (setup > 0) lines.push("This includes " + fmtMoney(setup, b.cur) + " of set-up cost (printing cards, stamps).");
-      warnings.push("Rewards are claimed later, so the cost shows up after the extra sales. It's slower but steadier than a discount.");
+      lines.push("The reward reduces profit per member purchase from " + fmtMoney(m, b.cur) + " to " + fmtMoney(m2, b.cur) + ".");
+      lines.push("This assumes about " + fmtPct(share) + " of your " + b.baseline + " normal sales (" + Math.round(members) + ") come from card members.");
+      if (setup > 0) lines.push("Includes " + fmtMoney(setup, b.cur) + " in set-up costs, such as printing cards and stamps.");
+      warnings.push("Rewards are redeemed later, so the cost appears after the extra sales. Payback is slower than a discount but steadier.");
     }
 
     return buildResult({
@@ -562,11 +562,11 @@
 
   var PROMO_TYPES = [
     { id: "percent", label: "Percentage discount" },
-    { id: "dollar", label: "Dollar discount" },
+    { id: "dollar", label: "Fixed-amount discount" },
     { id: "bogo", label: "Buy X get Y free" },
-    { id: "bundle", label: "Bundle / combo deal" },
+    { id: "bundle", label: "Bundle or combo deal" },
     { id: "sample", label: "Free samples" },
-    { id: "stamp", label: "Loyalty / stamp card" }
+    { id: "stamp", label: "Loyalty or stamp card" }
   ];
 
   function calcPromo(type, basics, params) {

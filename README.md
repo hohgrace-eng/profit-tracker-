@@ -1,64 +1,68 @@
-# ProfitPal 💰
+# ProfitPal
 
-A profit tracker and promo planner for student businesses. Pick your kind of business first, then:
+A profit tracker and promotion planner for student businesses. Choose a business type first, then use:
 
-- **My business:** type in sales and costs on the left. The graph on the right updates as you type and stays in view as you scroll.
-- **Promo planner:** pick ready-made promo ideas for your kind of business, change the numbers, and watch the graph show how many extra sales each promo needs to pay off.
+- **Overview:** record sales and costs on the left. The chart on the right updates as you type and stays in view as you scroll.
+- **Stock:** track how many of each item you have left to sell, with a low-stock alert.
+- **Promotions:** compare ready-made promotions for your type of business and see how many extra sales each one needs to cover its cost.
+- **Glossary:** definitions of the terms used in the app.
 
-Everything is saved in the browser only. Nothing is uploaded.
+Everything is stored in the browser only. Nothing is uploaded.
 
-## Put it on GitHub (no folders, so uploading is easy)
+## Publish on GitHub
 
-All files sit in one flat list, so you can select them all and drag them in.
+All files sit in one flat list, so you can select them all and upload them together.
 
 1. Unzip the download.
-2. Open your repository on github.com, click **Add file → Upload files**.
-3. Select **all the files** from the unzipped folder and drag them in. Files with the same name replace the old ones.
-4. Click **Commit changes**.
-5. **Settings → Pages →** Source: *Deploy from a branch* → Branch: `main` and `/ (root)` → **Save**.
-6. After a minute your site is at `https://YOUR-USERNAME.github.io/REPOSITORY-NAME/`.
+2. Open your repository on github.com and choose **Add file → Upload files**.
+3. Select all the files from the unzipped folder and drag them in. Files with the same name replace the old ones.
+4. Choose **Commit changes**.
+5. Go to **Settings → Pages**. Set Source to *Deploy from a branch*, Branch to `main` and `/ (root)`, then choose **Save**.
+6. After a minute or two the site is available at `https://YOUR-USERNAME.github.io/REPOSITORY-NAME/`.
 
 Refresh with Ctrl+Shift+R (Cmd+Shift+R on Mac) to see updates.
 
 ## Customise it
 
-Open a file on GitHub, click the pencil icon ✏️, edit, then **Commit changes**.
+Open a file on GitHub, choose the pencil icon, make your edit, then choose **Commit changes**.
 
-| I want to change… | File |
+| To change | Edit |
 |---|---|
-| The business types, their words, starting numbers and promo ideas | `businesses.js` |
-| Colours, fonts, text size, corner roundness | `style.css` (the `:root` block at the top). The main green is `--brand`; accents are `--warn-soft` (yellow), `--orange` and `--info-soft` (blue) |
-| App name, logo and tab names and icons | `index.html` (the logo is a small SVG at the top) |
-| Glossary words | `glossary.js` |
-| Cost categories and promo maths | `calc.js` |
-| Screens and buttons | `app.js` |
+| Business types, their wording, starting numbers and promotion ideas | `businesses.js` |
+| Colours, fonts, text size and corner radius | `style.css` (the `:root` block at the top). The main green is `--brand`. Accent colours are `--warn-soft` (yellow), `--orange` and `--info-soft` (blue) |
+| App name, logo, tab names and icons | `index.html` (the logo is a small SVG at the top) |
+| Glossary definitions | `glossary.js` |
+| Cost categories and promotion calculations | `calc.js` |
+| Screens, labels and buttons | `app.js` |
 
-### Add your own business type
-Open `businesses.js`, copy one block (for example the `flowers` one), paste it below, and change:
-- `id` (one lowercase word), `emoji`, `label`
-- `item` / `items` (the words used in forms, like "bouquet" / "bouquets")
-- `price`, `cost`, `baseline` (the starting numbers in the promo planner)
-- `categories` (what the cost types are called)
-- `ideas` (the one-click promo ideas)
+### Add a business type
+Open `businesses.js`, copy one block (for example `flowers`), paste it below the last one and change:
+- `id` (one lowercase word), `emoji` (shown on the picker only) and `label`
+- `item` and `items`, the words used in forms (for example "bouquet" and "bouquets")
+- `price`, `cost` and `baseline`, the starting numbers in the promotion planner
+- `categories`, the names of the cost categories
+- `ideas`, the ready-made promotions
 
-### Stock left
-The **Stock** tab tracks how many of each item you have ready to sell. Each item has a "warn me at" level: at or below it the card turns yellow ("Running low"), at zero it turns coral ("Sold out"), and the Home tab shows a restock reminder. When you log a sale you can pick an item under "Take from stock" and its count goes down by the number sold. Stock is saved with everything else and is included in backups. The code is `renderStock` in `app.js`; the maths (`stockStatus`, `stockSummary`) is in `calc.js`.
+### Stock
+Each item has a low-stock alert level. At or below it the card shows "Low stock", and at zero it shows "Out of stock". The Overview tab also shows a reminder. When you record a sale you can choose an item under "Deduct from stock" and its quantity goes down by the number sold. Stock is saved with everything else and included in backups. The code is `renderStock` in `app.js`. The calculations (`stockStatus` and `stockSummary`) are in `calc.js`.
 
-### Stages and recommendations
-On the Promo planner tab, students pick a stage (Just starting, Steady & growing, Holiday rush, Slow period) and see a "Best fit" list for their business. Promos that would lose money at the student's own numbers are left out of the top picks.
+### Business stages and recommendations
+On the Promotions tab you choose a stage (Just starting, Established, Holiday period or Quiet period) and see a "Best fit" list for your business type. Promotions that would lose money at your own numbers are left out of the top picks.
+
 In `businesses.js`:
-- `STAGES` is the list of stages (name, emoji).
-- `WHY` is the one-line reason shown under each pick, per stage and promo type.
-- In each business, `recommend` lists the best ideas per stage as positions in that business's `ideas` list (0 is the first idea), best first. Edit these numbers to change what is recommended.
-- The **Compare these 3** button puts the top picks side by side on the graph.
+- `STAGES` lists the stages.
+- `WHY` holds the one-line reason shown under each recommendation, by stage and promotion type.
+- In each business, `recommend` lists the best ideas for each stage as positions in that business's `ideas` list (0 is the first idea), best first. Edit these numbers to change what is recommended.
 
-### Add a promo type
-Write a `calc…` function in `calc.js` (copy `calcBogo`), add it in `calcPromo` and `PROMO_TYPES`, then add its input boxes in `fieldsFor` in `app.js`. Return a `line` (slope and intercept) so it shows on the graph.
+The **Compare top 3** button loads the top picks into the planner so they appear together on the chart.
 
-## How the graph reads
-Each promo is a line. The bottom axis is how many **extra** sales you win. The side axis is how much **more or less** profit you make compared with not running the promo. Where a line crosses the dashed zero line is the break-even point. A dashed faded line never crosses zero, which means the promo loses money on every sale.
+### Add a promotion type
+Write a `calc…` function in `calc.js` (copy `calcBogo`), add it to `calcPromo` and `PROMO_TYPES`, then add its input fields in `fieldsFor` in `app.js`. Return a `line` (slope and intercept) so it appears on the chart.
 
-## Using the data elsewhere
-Settings has CSV downloads that open in Excel, Google Sheets and Power BI, and a backup file you can restore.
+## Reading the promotion chart
+Each promotion is a line. The horizontal axis shows extra sales won. The vertical axis shows how much more or less profit you make than with no promotion. Where a line crosses the zero line is its break-even point. A faded dashed line never crosses zero, which means the promotion loses money on every sale.
+
+## Using your data elsewhere
+Settings includes CSV exports that open in Excel, Google Sheets and Power BI, and a backup file you can restore.
 
 MIT licence.
