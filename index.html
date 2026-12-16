@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ProfitPal – profit tracker and promo planner for student businesses</title>
+  <meta name="description" content="A free, simple tool for student start-ups: track sales and costs, see your profit, and test whether a promotion will actually pay off.">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%B0%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">💰</span>
+        <div>
+          <h1>ProfitPal</h1>
+          <p id="biz-name" class="biz">Track your profit. Test your promos.</p>
+        </div>
+      </div>
+      <p class="saved">🔒 Saved only on this device</p>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <div class="wrap tabs-row">
+        <button role="tab" id="t-add" data-tab="add" aria-controls="tab-add" aria-selected="true">➕ Add numbers</button>
+        <button role="tab" id="t-results" data-tab="results" aria-controls="tab-results" aria-selected="false" tabindex="-1">📈 My results</button>
+        <button role="tab" id="t-promo" data-tab="promo" aria-controls="tab-promo" aria-selected="false" tabindex="-1">🏷️ Promo planner</button>
+        <button role="tab" id="t-learn" data-tab="learn" aria-controls="tab-learn" aria-selected="false" tabindex="-1">📖 Learn</button>
+        <button role="tab" id="t-settings" data-tab="settings" aria-controls="tab-settings" aria-selected="false" tabindex="-1">⚙️ Settings</button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap">
+    <noscript><p class="card">ProfitPal needs JavaScript to run. Please turn it on in your browser.</p></noscript>
+    <section id="tab-add" role="tabpanel" aria-labelledby="t-add"></section>
+    <section id="tab-results" role="tabpanel" aria-labelledby="t-results" hidden></section>
+    <section id="tab-promo" role="tabpanel" aria-labelledby="t-promo" hidden></section>
+    <section id="tab-learn" role="tabpanel" aria-labelledby="t-learn" hidden></section>
+    <section id="tab-settings" role="tabpanel" aria-labelledby="t-settings" hidden></section>
+  </main>
+
+  <footer class="wrap site-footer">
+    <p>ProfitPal is a learning tool, not financial advice. Your numbers never leave your device.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/glossary.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

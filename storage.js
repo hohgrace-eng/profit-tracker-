@@ -1,0 +1,110 @@
+/* storage.js
+ * Saves everything in the browser (localStorage). Nothing is uploaded anywhere.
+ * DATA_VERSION lets you add new fields later without breaking old saved data:
+ * bump the number and add a step to migrate().
+ */
+(function (root) {
+  "use strict";
+
+  var KEY = "profitpal-data";
+  var DATA_VERSION = 1;
+
+  function emptyData() {
+    return {
+      version: DATA_VERSION,
+      settings: { businessName: "", currency: "$", period: "week" },
+      // {id, date:"YYYY-MM-DD", type:"revenue"|"cost", category, amount, qty (optional), note}
+      entries: [],
+      // Promo planner state: {basics:{price,cost,baseline}, slots:[{type, params}]}. null until first used.
+      promo: null,
+      welcomed: false
+    };
+  }
+
+  // Upgrade old saved data to the newest shape. Add new steps here later.
+  function migrate(data) {
+    if (!data || typeof data !== "object") return emptyData();
+    var base = emptyData();
+    data.settings = Object.assign({}, base.settings, data.settings || {});
+    data.entries = Array.isArray(data.entries) ? data.entries : [];
+    data.promo = data.promo && typeof data.promo === "object" && Array.isArray(data.promo.slots) ? data.promo : null;
+    data.welcomed = !!data.welcomed;
+    // Example for the future:
+    // if (data.version < 2) { ...add new fields...; data.version = 2; }
+    data.version = DATA_VERSION;
+    return data;
+  }
+
+  function load() {
+    try {
+      var raw = root.localStorage.getItem(KEY);
+      if (!raw) return emptyData();
+      return migrate(JSON.parse(raw));
+    } catch (e) {
+      return emptyData();
+    }
+  }
+
+  function save(data) {
+    try {
+      root.localStorage.setItem(KEY, JSON.stringify(data));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function newId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function exportJson(data) {
+    return JSON.stringify(data, null, 2);
+  }
+
+  function importJson(text) {
+    var parsed = JSON.parse(text); // throws if not valid JSON
+    if (!parsed || !Array.isArray(parsed.entries)) {
+      throw new Error("This doesn't look like a ProfitPal backup file.");
+    }
+    return migrate(parsed);
+  }
+
+  function addDaysUtc(dateStr, days) {
+    var p = dateStr.split("-");
+    var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + days));
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+    return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
+  }
+
+  // Eight weeks of a made-up cupcake stall, ending on endDate. Lets students explore before typing their own numbers.
+  function exampleEntries(endDate) {
+    var salesPerWeek = [20, 28, 23, 37, 32, 43, 40, 50];
+    var marketing = { 2: 15, 5: 20 };
+    var out = [];
+    salesPerWeek.forEach(function (qty, i) {
+      var date = addDaysUtc(endDate, -7 * (salesPerWeek.length - 1 - i));
+      function add(type, category, amount, q, note) {
+        var e = { id: newId() + i + category + type, date: date, type: type, category: category, amount: amount, note: note || "" };
+        if (q) e.qty = q;
+        out.push(e);
+      }
+      add("revenue", "sales", qty * 3, qty, "Cupcake sales");
+      add("cost", "materials", Math.round(qty * 1.0 * 100) / 100, 0, "Flour, sugar, butter");
+      add("cost", "packaging", Math.round(qty * 0.2 * 100) / 100, 0, "Boxes and bags");
+      add("cost", "fees", 10, 0, "Stall fee");
+      if (marketing[i]) add("cost", "marketing", marketing[i], 0, "Posters / social ads");
+      if (i === 0) add("cost", "equipment", 40, 0, "Oven trays and a cash box");
+    });
+    return out;
+  }
+
+  var api = {
+    KEY: KEY, DATA_VERSION: DATA_VERSION,
+    emptyData: emptyData, migrate: migrate, load: load, save: save,
+    newId: newId, exportJson: exportJson, importJson: importJson, exampleEntries: exampleEntries
+  };
+
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.PPStorage = api;
+})(typeof window !== "undefined" ? window : globalThis);

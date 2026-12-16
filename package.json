@@ -1,0 +1,13 @@
+{
+  "name": "profitpal",
+  "version": "1.0.0",
+  "description": "A friendly profit tracker and promo planner for student start-ups. Runs entirely in the browser.",
+  "private": true,
+  "scripts": {
+    "test": "node tests/calc.test.js && node tests/smoke.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  },
+  "license": "MIT"
+}
