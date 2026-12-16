@@ -128,17 +128,6 @@ Use GitHub **Issues** as a to-do list, and make a new **branch** for each featur
 
 ---
 
-## Part 4: What about Power BI?
-
-Power BI is great for analysts, but it isn't a good fit for this app:
-
-- It needs a Microsoft account and doesn't run on GitHub Pages, which only hosts plain web pages.
-- Sharing a Power BI dashboard publicly ("Publish to web") makes the data visible to anyone with the link, and students' business numbers shouldn't be public.
-- It's built for analysts, which works against your goal of being friendly for students with no business background.
-
-What I'd do instead: keep this simple interface for students, and use the built-in export. **Settings → Back up and export** downloads your data as **CSV** files (all entries, or a summary by day/week/month). Those open directly in **Excel, Google Sheets, Looker Studio and Power BI** if a student, or you, ever wants deeper analysis.
-
----
 
 ## Privacy
 
