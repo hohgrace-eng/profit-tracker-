@@ -560,13 +560,101 @@
     });
   }
 
+  // A promotion the student defines themselves: what customers pay, any extra cost per sale, and how many regulars will use it.
+  function calcCustom(b, p) {
+    var price = num(p.price);
+    var extraCost = Math.max(0, num(p.extraCost));
+    var share = p.share === "" || p.share === undefined || p.share === null ? 100 : clamp(num(p.share), 0, 100);
+    var setup = Math.max(0, num(p.fixed));
+    var pw = periodWord(b.period);
+    if (price <= 0) return errorResult("custom", "Enter the price customers pay during the promotion.");
+
+    var m = b.price - b.cost;
+    var m2 = price - b.cost - extraCost;
+    var feasible = m2 > 0;
+    var users = (b.baseline * share) / 100;
+    var label = fmtMoney(price, b.cur) + " per sale" + (extraCost > 0 ? " plus " + fmtMoney(extraCost, b.cur) + " extra cost" : "");
+    var lines = [], warnings = [], headline, needed = null;
+
+    if (!feasible) {
+      headline = "At these numbers every sale loses money, so extra customers won't help.";
+      lines.push("Each sale would earn " + fmtMoney(m2, b.cur) + " after costs.");
+    } else {
+      var E = (users * m + setup) / m2 - users;
+      var extra = Math.max(0, Math.ceil(E - 1e-9));
+      needed = b.baseline + extra;
+      var growth = b.baseline > 0 ? (extra / b.baseline) * 100 : 0;
+      headline = extra === 0
+        ? "No extra sales needed. This promotion doesn't reduce your profit."
+        : "You need about " + extra + " extra " + plural(extra, "sale") + " per " + pw + " (" + fmtPct(growth) + " more than usual) to match your current profit.";
+      lines.push("Profit on a promotion sale is " + fmtMoney(m2, b.cur) + ", compared with " + fmtMoney(m, b.cur) + " on a normal sale.");
+      lines.push("This assumes " + fmtPct(share) + " of your normal sales (" + Math.round(users) + " per " + pw + ") use the promotion.");
+      if (setup > 0) lines.push("Includes " + fmtMoney(setup, b.cur) + " in set-up costs.");
+      var leak = users * (m - m2);
+      if (leak > 0) warnings.push("Regular customers who use this cost you about " + fmtMoney(leak, b.cur) + " per " + pw + " on sales you would have made anyway.");
+    }
+
+    return buildResult({
+      type: "custom", label: label, b: b, feasible: feasible, baseline: b.baseline,
+      baseProfit: m, promoProfit: m2, neededSales: needed, headline: headline, lines: lines, warnings: warnings,
+      detail: { users: users },
+      line: { slope: m2, intercept: users * (m2 - m) - setup }
+    });
+  }
+
+  // A subscription or multi-item plan paid for up front. One "sale" here is one new subscriber.
+  function calcSubscription(b, p) {
+    var price = num(p.planPrice);
+    var items = Math.max(1, Math.round(num(p.items) || 0));
+    var switchers = Math.max(0, Math.round(num(p.switchers)));
+    var normalBuys = p.normalBuys === "" || p.normalBuys === undefined || p.normalBuys === null ? items : Math.max(0, num(p.normalBuys));
+    var setup = Math.max(0, num(p.fixed));
+    if (price <= 0) return errorResult("subscription", "Enter the price of the whole plan.");
+    if (!(num(p.items) >= 1)) return errorResult("subscription", "Enter how many items the plan includes.");
+
+    var m = b.price - b.cost;
+    var planProfit = price - items * b.cost;
+    var feasible = planProfit > 0;
+    var perItem = price / items;
+    var label = items + " " + (items === 1 ? b.item : b.items) + " for " + fmtMoney(price, b.cur);
+    var lines = [], warnings = [], headline, needed = null;
+    var switchChange = switchers * (planProfit - normalBuys * m);
+    var intercept = switchChange - setup;
+
+    lines.push("Each subscriber pays " + fmtMoney(price, b.cur) + " for " + items + " " + (items === 1 ? b.item : b.items) + ", or " + fmtMoney(perItem, b.cur) + " each instead of " + fmtMoney(b.price, b.cur) + ".");
+    if (!feasible) {
+      headline = "The plan price doesn't cover the cost of its " + b.items + ", so every subscriber loses money.";
+      lines.push("Each subscriber would earn " + fmtMoney(planProfit, b.cur) + " after costs.");
+    } else {
+      var extra = intercept >= 0 ? 0 : Math.ceil(-intercept / planProfit - 1e-9);
+      needed = b.baseline + extra;
+      headline = extra === 0
+        ? "No new subscribers needed to cover the plan."
+        : "You need about " + extra + " new " + plural(extra, "subscriber") + " to cover the plan.";
+      lines.push("Each new subscriber earns " + fmtMoney(planProfit, b.cur) + " profit over the plan.");
+      if (switchers > 0) lines.push("This assumes " + switchers + " existing " + plural(switchers, "customer") + " switch to the plan. Each would otherwise buy " + normalBuys + " " + (normalBuys === 1 ? b.item : b.items) + " at full price.");
+      if (setup > 0) lines.push("Includes " + fmtMoney(setup, b.cur) + " in set-up costs.");
+      if (switchers > 0 && planProfit < normalBuys * m) warnings.push("Existing customers who switch earn you " + fmtMoney(normalBuys * m - planProfit, b.cur) + " less each than they do today.");
+      warnings.push("Customers pay up front, which helps cash flow, but you still need to fulfil every item in the plan.");
+    }
+
+    return buildResult({
+      type: "subscription", label: label, b: b, feasible: feasible, baseline: b.baseline,
+      baseProfit: m, promoProfit: planProfit, neededSales: needed, headline: headline, lines: lines, warnings: warnings,
+      detail: { planProfit: planProfit },
+      line: { slope: planProfit, intercept: intercept }
+    });
+  }
+
   var PROMO_TYPES = [
     { id: "percent", label: "Percentage discount" },
     { id: "dollar", label: "Fixed-amount discount" },
     { id: "bogo", label: "Buy X get Y free" },
     { id: "bundle", label: "Bundle or combo deal" },
     { id: "sample", label: "Free samples" },
-    { id: "stamp", label: "Loyalty or stamp card" }
+    { id: "stamp", label: "Loyalty or stamp card" },
+    { id: "subscription", label: "Subscription or multi-item plan" },
+    { id: "custom", label: "Custom promotion" }
   ];
 
   function calcPromo(type, basics, params) {
@@ -581,6 +669,8 @@
       case "bundle": return calcBundle(b, p);
       case "sample": return calcSamples(b, p);
       case "stamp": return calcStamp(b, p);
+      case "subscription": return calcSubscription(b, p);
+      case "custom": return calcCustom(b, p);
       default: return errorResult(type, "Unknown promo type.");
     }
   }
@@ -593,6 +683,41 @@
     });
     ranked.sort(function (a, b) { return a.r.rankScore - b.r.rankScore; });
     return { bestIndex: ranked.length ? ranked[0].i : -1, order: ranked.map(function (x) { return x.i; }) };
+  }
+
+  /* ---------- Profit goal ---------- */
+
+  function previousPeriod(startStr, period) {
+    return periodStart(addDays(startStr, -1), period);
+  }
+
+  // How far you are from a goal ({amount, date}) and what pace it needs. Returns null if no valid goal is set.
+  function goalPlan(entries, period, goal, today) {
+    if (!goal || !(num(goal.amount) > 0) || !validDate(goal.date) || !validDate(today)) return null;
+    var amount = num(goal.amount);
+    var current = summarise(entries).profit;
+    var todayKey = periodStart(today, period), goalKey = periodStart(goal.date, period);
+    var future = [], key = todayKey, guard = 0;
+    while (key < goalKey && guard < 3000) { key = nextPeriod(key, period); future.push(key); guard++; }
+
+    // Average profit per period over the last (up to) four periods, counting quiet periods as zero.
+    var groups = groupByPeriod(entries, period), map = {}, first = groups.length ? groups[0].key : null;
+    groups.forEach(function (g) { map[g.key] = g.profit; });
+    var sum = 0, count = 0, k = todayKey;
+    while (count < 4 && first !== null && k >= first) { sum += map[k] || 0; count++; k = previousPeriod(k, period); }
+    var recentAvg = count ? sum / count : 0;
+
+    var n = future.length, remaining = Math.max(0, amount - current);
+    return {
+      amount: amount, date: goal.date, current: current, remaining: remaining,
+      periodsLeft: n, futureKeys: future, todayKey: todayKey,
+      neededPerPeriod: n > 0 ? remaining / n : remaining,
+      recentAvg: recentAvg,
+      projected: current + recentAvg * n,
+      reached: current >= amount,
+      onTrack: current >= amount || (n > 0 && current + recentAvg * n >= amount),
+      passed: goal.date < today
+    };
   }
 
   /* ---------- Stock left ---------- */
@@ -620,7 +745,7 @@
   }
 
   var api = {
-    stockStatus: stockStatus, stockSummary: stockSummary,
+    stockStatus: stockStatus, stockSummary: stockSummary, goalPlan: goalPlan, previousPeriod: previousPeriod,
     COST_CATEGORIES: COST_CATEGORIES, PROMO_TYPES: PROMO_TYPES, catInfo: catInfo,
     num: num, fmtMoney: fmtMoney, fmtPct: fmtPct, plural: plural, periodWord: periodWord,
     validDate: validDate, addDays: addDays, periodStart: periodStart, nextPeriod: nextPeriod, periodLabel: periodLabel,

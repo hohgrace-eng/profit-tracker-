@@ -2,9 +2,9 @@
 
 A profit tracker and promotion planner for student businesses. Choose a business type first, then use:
 
-- **Overview:** record sales and costs on the left. The chart on the right updates as you type and stays in view as you scroll.
+- **Overview:** record sales and costs on the left. The chart on the right updates as you type and stays in view as you scroll. You can also set an optional profit goal, which the chart projects as a path to the goal date. The transaction list follows the daily, weekly or monthly setting, with arrows to move between periods. Under costs by category, a short list suggests ways to reduce the biggest costs.
 - **Stock:** track how many of each item you have left to sell, with a low-stock alert.
-- **Promotions:** compare ready-made promotions for your type of business and see how many extra sales each one needs to cover its cost.
+- **Promotions:** compare ready-made promotions for your type of business and see how many extra sales each one needs to cover its cost. This includes subscription or multi-item plans, and a "Create your own" option for a promotion that is not listed.
 - **Glossary:** definitions of the terms used in the app.
 
 Everything is stored in the browser only. Nothing is uploaded.
@@ -45,6 +45,13 @@ Open `businesses.js`, copy one block (for example `flowers`), paste it below the
 
 ### Stock
 Each item has a low-stock alert level. At or below it the card shows "Low stock", and at zero it shows "Out of stock". The Overview tab also shows a reminder. When you record a sale you can choose an item under "Deduct from stock" and its quantity goes down by the number sold. Stock is saved with everything else and included in backups. The code is `renderStock` in `app.js`. The calculations (`stockStatus` and `stockSummary`) are in `calc.js`.
+
+Bouquet businesses can also set an expiry date on each item. On that date the remaining stock is removed automatically and the card keeps a note of how many were removed. There is one expiry date per item, so update it when you restock. To turn this on for another business type, add `perishable: true` to it in `businesses.js`.
+
+### Profit goal, cost tips and subscriptions
+- The goal is saved under `goal` in the browser data. The calculation is `goalPlan` in `calc.js`, and the card is `fillGoal` in `app.js`.
+- Cost tips come from `COST_TIPS` in `businesses.js`. A business can override a category tip with its own `tips` block.
+- Subscription ideas (for example "Monthly bouquet subscription") are normal entries in each business's `ideas` list. They use the `subscription` type, where one extra sale means one new subscriber.
 
 ### Business stages and recommendations
 On the Promotions tab you choose a stage (Just starting, Established, Holiday period or Quiet period) and see a "Best fit" list for your business type. Promotions that would lose money at your own numbers are left out of the top picks.

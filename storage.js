@@ -7,7 +7,7 @@
   "use strict";
 
   var KEY = "profitpal-data";
-  var DATA_VERSION = 2;
+  var DATA_VERSION = 3;
 
   function emptyData() {
     return {
@@ -17,8 +17,10 @@
       entries: [],
       // Promo planner state: {basics:{price,cost,baseline}, slots:[{type, params}]}. null until first used.
       promo: null,
-      // Stock left of items to sell: {id, name, qty, low (warn at or below this), max (what "full" looks like), cost (optional, each)}
+      // Stock left of items to sell: {id, name, qty, low (warn at or below this), max (what "full" looks like), cost (optional, each), expires (optional "YYYY-MM-DD"), expired (last auto-removal: {qty, date} or null)}
       stock: [],
+      // Optional profit goal: {amount, date:"YYYY-MM-DD"} or null
+      goal: null,
       welcomed: false
     };
   }
@@ -35,8 +37,14 @@
       function n(v) { var x = parseFloat(v); return isFinite(x) && x > 0 ? x : 0; }
       var qty = Math.floor(n(it.qty)), low = Math.floor(n(it.low));
       return { id: typeof it.id === "string" && it.id ? it.id : newId(), name: it.name.slice(0, 40), qty: qty, low: low,
-        max: Math.max(Math.floor(n(it.max)), qty, low, 1), cost: n(it.cost) };
+        max: Math.max(Math.floor(n(it.max)), qty, low, 1), cost: n(it.cost),
+        expires: typeof it.expires === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.expires) ? it.expires : "",
+        expired: it.expired && typeof it.expired === "object" && /^\d{4}-\d{2}-\d{2}$/.test(String(it.expired.date)) && Math.floor(n(it.expired.qty)) > 0
+          ? { qty: Math.floor(n(it.expired.qty)), date: it.expired.date } : null };
     });
+    var g = data.goal;
+    data.goal = g && typeof g === "object" && parseFloat(g.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(g.date))
+      ? { amount: parseFloat(g.amount), date: g.date } : null;
     // Example for the future:
     // if (data.version < 2) { ...add new fields...; data.version = 2; }
     data.version = DATA_VERSION;
