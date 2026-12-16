@@ -595,7 +595,32 @@
     return { bestIndex: ranked.length ? ranked[0].i : -1, order: ranked.map(function (x) { return x.i; }) };
   }
 
+  /* ---------- Stock left ---------- */
+
+  // "out" = none left, "low" = at or below the warning level, "ok" = plenty.
+  function stockStatus(item) {
+    var qty = Math.max(0, Math.floor(num(item && item.qty)));
+    var low = Math.max(0, Math.floor(num(item && item.low)));
+    if (qty <= 0) return "out";
+    if (qty <= low) return "low";
+    return "ok";
+  }
+
+  function stockSummary(items) {
+    var out = { items: 0, units: 0, low: 0, out: 0, value: 0 };
+    (items || []).forEach(function (it) {
+      var st = stockStatus(it), qty = Math.max(0, Math.floor(num(it.qty)));
+      out.items++;
+      out.units += qty;
+      out.value += qty * num(it.cost);
+      if (st === "low") out.low++;
+      if (st === "out") out.out++;
+    });
+    return out;
+  }
+
   var api = {
+    stockStatus: stockStatus, stockSummary: stockSummary,
     COST_CATEGORIES: COST_CATEGORIES, PROMO_TYPES: PROMO_TYPES, catInfo: catInfo,
     num: num, fmtMoney: fmtMoney, fmtPct: fmtPct, plural: plural, periodWord: periodWord,
     validDate: validDate, addDays: addDays, periodStart: periodStart, nextPeriod: nextPeriod, periodLabel: periodLabel,

@@ -7,7 +7,7 @@
   "use strict";
 
   var KEY = "profitpal-data";
-  var DATA_VERSION = 1;
+  var DATA_VERSION = 2;
 
   function emptyData() {
     return {
@@ -17,6 +17,8 @@
       entries: [],
       // Promo planner state: {basics:{price,cost,baseline}, slots:[{type, params}]}. null until first used.
       promo: null,
+      // Stock left of items to sell: {id, name, qty, low (warn at or below this), max (what "full" looks like), cost (optional, each)}
+      stock: [],
       welcomed: false
     };
   }
@@ -29,6 +31,12 @@
     data.entries = Array.isArray(data.entries) ? data.entries : [];
     data.promo = data.promo && typeof data.promo === "object" && Array.isArray(data.promo.slots) ? data.promo : null;
     data.welcomed = !!data.welcomed;
+    data.stock = (Array.isArray(data.stock) ? data.stock : []).filter(function (it) { return it && typeof it === "object" && typeof it.name === "string"; }).map(function (it) {
+      function n(v) { var x = parseFloat(v); return isFinite(x) && x > 0 ? x : 0; }
+      var qty = Math.floor(n(it.qty)), low = Math.floor(n(it.low));
+      return { id: typeof it.id === "string" && it.id ? it.id : newId(), name: it.name.slice(0, 40), qty: qty, low: low,
+        max: Math.max(Math.floor(n(it.max)), qty, low, 1), cost: n(it.cost) };
+    });
     // Example for the future:
     // if (data.version < 2) { ...add new fields...; data.version = 2; }
     data.version = DATA_VERSION;
@@ -99,10 +107,19 @@
     return out;
   }
 
+  // A few made-up items for the example cupcake stall.
+  function exampleStock() {
+    return [
+      { id: newId() + "s1", name: "Vanilla cupcakes", qty: 24, low: 8, max: 36, cost: 1.2 },
+      { id: newId() + "s2", name: "Chocolate cupcakes", qty: 6, low: 8, max: 36, cost: 1.4 },
+      { id: newId() + "s3", name: "Gift boxes", qty: 0, low: 3, max: 12, cost: 0.8 }
+    ];
+  }
+
   var api = {
     KEY: KEY, DATA_VERSION: DATA_VERSION,
     emptyData: emptyData, migrate: migrate, load: load, save: save,
-    newId: newId, exportJson: exportJson, importJson: importJson, exampleEntries: exampleEntries
+    newId: newId, exportJson: exportJson, importJson: importJson, exampleEntries: exampleEntries, exampleStock: exampleStock
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -27,8 +27,8 @@ Open a file on GitHub, click the pencil icon ✏️, edit, then **Commit changes
 | I want to change… | File |
 |---|---|
 | The business types, their words, starting numbers and promo ideas | `businesses.js` |
-| Colours, text size, corner roundness | `style.css` (first 60 lines) |
-| App name, 💰 logo, tab names | `index.html` |
+| Colours, fonts, text size, corner roundness | `style.css` (the `:root` block at the top). The main green is `--brand`; accents are `--warn-soft` (yellow), `--orange` and `--info-soft` (blue) |
+| App name, logo and tab names and icons | `index.html` (the logo is a small SVG at the top) |
 | Glossary words | `glossary.js` |
 | Cost categories and promo maths | `calc.js` |
 | Screens and buttons | `app.js` |
@@ -40,6 +40,9 @@ Open `businesses.js`, copy one block (for example the `flowers` one), paste it b
 - `price`, `cost`, `baseline` (the starting numbers in the promo planner)
 - `categories` (what the cost types are called)
 - `ideas` (the one-click promo ideas)
+
+### Stock left
+The **Stock** tab tracks how many of each item you have ready to sell. Each item has a "warn me at" level: at or below it the card turns yellow ("Running low"), at zero it turns coral ("Sold out"), and the Home tab shows a restock reminder. When you log a sale you can pick an item under "Take from stock" and its count goes down by the number sold. Stock is saved with everything else and is included in backups. The code is `renderStock` in `app.js`; the maths (`stockStatus`, `stockSummary`) is in `calc.js`.
 
 ### Stages and recommendations
 On the Promo planner tab, students pick a stage (Just starting, Steady & growing, Holiday rush, Slow period) and see a "Best fit" list for their business. Promos that would lose money at the student's own numbers are left out of the top picks.
