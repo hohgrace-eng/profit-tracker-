@@ -71,6 +71,7 @@
   var LIST = [
     {
       id: "flowers", emoji: "💐", label: "Bouquets",
+      menuKind: "products", menuHint: "Mini bouquet",
       perishable: true,
       item: "bouquet", items: "bouquets", samples: "mini bouquets",
       price: "15", cost: "6", baseline: "20",
@@ -93,6 +94,8 @@
     },
     {
       id: "food", emoji: "🧁", label: "Food and drink",
+      menuKind: "products", menuHint: "Vanilla cupcake",
+      perishable: true,
       item: "item", items: "items", samples: "tasters",
       price: "4", cost: "1.5", baseline: "60",
       tips: { materials: "Buy staples in bulk or on a recurring order, and plan your menu around the ingredients that are cheapest that week." },
@@ -113,6 +116,7 @@
     },
     {
       id: "tutoring", emoji: "📚", label: "Tutoring and homework help",
+      menuKind: "classes", menuHint: "Year 9 maths group",
       item: "session", items: "sessions", samples: "free trials",
       price: "20", cost: "2", baseline: "8",
       tips: { materials: "Share worksheets digitally instead of printing, and reuse materials across students." },
@@ -133,6 +137,7 @@
     },
     {
       id: "crafts", emoji: "🎨", label: "Handmade crafts",
+      menuKind: "products", menuHint: "Beaded bracelet",
       item: "piece", items: "pieces", samples: "mini pieces",
       price: "12", cost: "4", baseline: "15",
       tips: { materials: "Buy materials in larger quantities and plan designs that use offcuts and leftovers." },
@@ -152,6 +157,7 @@
     },
     {
       id: "clothing", emoji: "👕", label: "Clothing and thrift",
+      menuKind: "products", menuHint: "Vintage denim jacket",
       item: "item", items: "items", samples: "free accessories",
       price: "10", cost: "4", baseline: "25",
       tips: { materials: "Source stock in bulk lots or from a regular supplier, and price items using what you paid for the whole lot." },
@@ -171,6 +177,7 @@
     },
     {
       id: "services", emoji: "🧼", label: "Services (cleaning, photography, pet care)",
+      menuKind: "services", menuHint: "Dog walking, 30 minutes",
       item: "booking", items: "bookings", samples: "free mini-sessions",
       price: "30", cost: "5", baseline: "6",
       tips: { materials: "Buy supplies in bulk or on a repeat order, and make your own where it is safe and quick to do." },
@@ -191,6 +198,7 @@
     },
     {
       id: "other", emoji: "✨", label: "Other",
+      menuKind: "products", menuHint: "Item name",
       item: "item", items: "items", samples: "free samples",
       price: "10", cost: "4", baseline: "20",
       categories: { materials: "Ingredients and materials", packaging: "Packaging", marketing: "Marketing and advertising", fees: "Fees, rent and subscriptions", equipment: "Equipment and tools", other: "Other" },

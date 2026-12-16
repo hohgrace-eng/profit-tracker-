@@ -3,8 +3,9 @@
 A profit tracker and promotion planner for student businesses. Choose a business type first, then use:
 
 - **Overview:** record sales and costs on the left. The chart on the right updates as you type and stays in view as you scroll. You can also set an optional profit goal, which the chart projects as a path to the goal date. The transaction list follows the daily, weekly or monthly setting, with arrows to move between periods. Under costs by category, a short list suggests ways to reduce the biggest costs.
+- **Menu / Classes / Services:** what the business offers. The tab name depends on the business type (see below).
 - **Stock:** track how many of each item you have left to sell, with a low-stock alert.
-- **Promotions:** compare ready-made promotions for your type of business and see how many extra sales each one needs to cover its cost. This includes subscription or multi-item plans, and a "Create your own" option for a promotion that is not listed.
+- **Promotions:** compare ready-made promotions for your type of business and see how many extra sales each one needs to cover its cost. This includes subscription or multi-item plans. Choose "Add and edit" on any recommendation, then rename it or change any of its numbers.
 - **Glossary:** definitions of the terms used in the app.
 
 Everything is stored in the browser only. Nothing is uploaded.
@@ -46,7 +47,15 @@ Open `businesses.js`, copy one block (for example `flowers`), paste it below the
 ### Stock
 Each item has a low-stock alert level. At or below it the card shows "Low stock", and at zero it shows "Out of stock". The Overview tab also shows a reminder. When you record a sale you can choose an item under "Deduct from stock" and its quantity goes down by the number sold. Stock is saved with everything else and included in backups. The code is `renderStock` in `app.js`. The calculations (`stockStatus` and `stockSummary`) are in `calc.js`.
 
-Bouquet businesses can also set an expiry date on each item. On that date the remaining stock is removed automatically and the card keeps a note of how many were removed. There is one expiry date per item, so update it when you restock. To turn this on for another business type, add `perishable: true` to it in `businesses.js`.
+Bouquet and food and drink businesses can also set an expiry date on each item. On that date the remaining stock is removed automatically and the card keeps a note of how many were removed. There is one expiry date per item, so update it when you restock. To turn this on for another business type, add `perishable: true` to it in `businesses.js`.
+
+### Menu, classes and services
+Each business type has a `menuKind` in `businesses.js`:
+- `products` (bouquets, food and drink, crafts, clothing, other): a price list with cost and margin per item, and a button that sends an item's price and cost to the promotion planner.
+- `classes` (tutoring): classes with a price per student, seats, students enrolled, a schedule (days, dates, times) and income per session.
+- `services`: one combined section with a price list and a schedule. A service can be one time, every week, every 2 weeks or every month.
+
+The tab names, labels and help text are in `menuInfo` in `app.js`, and the data is saved under `menu`.
 
 ### Profit goal, cost tips and subscriptions
 - The goal is saved under `goal` in the browser data. The calculation is `goalPlan` in `calc.js`, and the card is `fillGoal` in `app.js`.

@@ -34,6 +34,8 @@
       <nav id="tabs" class="tabs" role="tablist" aria-label="Sections" hidden>
         <button role="tab" id="t-business" aria-controls="tab-business" aria-selected="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg><span>Overview</span></button>
+        <button role="tab" id="t-menu" aria-controls="tab-menu" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20"/><path d="M4 6.5h.01M4 12h.01M4 17.5h.01"/></svg><span id="t-menu-label">Menu</span></button>
         <button role="tab" id="t-stock" aria-controls="tab-stock" aria-selected="false" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8 12 12.5 20.5 8M12 12.5v8"/></svg><span>Stock</span></button>
         <button role="tab" id="t-promo" aria-controls="tab-promo" aria-selected="false" tabindex="-1">
@@ -51,6 +53,7 @@
     <noscript><p class="card">ProfitPal needs JavaScript to run. Turn it on in your browser settings and reload the page.</p></noscript>
     <section id="picker" hidden></section>
     <section id="tab-business" role="tabpanel" aria-labelledby="t-business" hidden></section>
+    <section id="tab-menu" role="tabpanel" aria-labelledby="t-menu" hidden></section>
     <section id="tab-stock" role="tabpanel" aria-labelledby="t-stock" hidden></section>
     <section id="tab-promo" role="tabpanel" aria-labelledby="t-promo" hidden></section>
     <section id="tab-learn" role="tabpanel" aria-labelledby="t-learn" hidden></section>

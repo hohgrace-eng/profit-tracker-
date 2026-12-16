@@ -7,7 +7,7 @@
   "use strict";
 
   var KEY = "profitpal-data";
-  var DATA_VERSION = 3;
+  var DATA_VERSION = 4;
 
   function emptyData() {
     return {
@@ -21,6 +21,9 @@
       stock: [],
       // Optional profit goal: {amount, date:"YYYY-MM-DD"} or null
       goal: null,
+      // Menu / classes / services (what the business offers):
+      // {id, name, price, cost (optional), note, capacity, enrolled, repeat:"once"|"weekly"|"biweekly"|"monthly", days:[0-6, Sunday = 0], date:"YYYY-MM-DD" or "", start:"HH:MM" or "", end:"HH:MM" or ""}
+      menu: [],
       welcomed: false
     };
   }
@@ -41,6 +44,18 @@
         expires: typeof it.expires === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.expires) ? it.expires : "",
         expired: it.expired && typeof it.expired === "object" && /^\d{4}-\d{2}-\d{2}$/.test(String(it.expired.date)) && Math.floor(n(it.expired.qty)) > 0
           ? { qty: Math.floor(n(it.expired.qty)), date: it.expired.date } : null };
+    });
+    var DATE = /^\d{4}-\d{2}-\d{2}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+    data.menu = (Array.isArray(data.menu) ? data.menu : []).filter(function (it) { return it && typeof it === "object" && typeof it.name === "string" && it.name.trim(); }).map(function (it) {
+      function n(v) { var x = parseFloat(v); return isFinite(x) && x > 0 ? x : 0; }
+      var capacity = Math.max(1, Math.floor(n(it.capacity)) || 1);
+      var days = (Array.isArray(it.days) ? it.days : []).map(Number).filter(function (d, i, a) { return d >= 0 && d <= 6 && d === Math.floor(d) && a.indexOf(d) === i; }).sort();
+      return { id: typeof it.id === "string" && it.id ? it.id : newId(), name: it.name.trim().slice(0, 40), price: n(it.price), cost: n(it.cost),
+        note: typeof it.note === "string" ? it.note.slice(0, 80) : "",
+        capacity: capacity, enrolled: Math.min(capacity, Math.floor(n(it.enrolled))),
+        repeat: ["once", "weekly", "biweekly", "monthly"].indexOf(it.repeat) >= 0 ? it.repeat : "once",
+        days: days, date: typeof it.date === "string" && DATE.test(it.date) ? it.date : "",
+        start: typeof it.start === "string" && TIME.test(it.start) ? it.start : "", end: typeof it.end === "string" && TIME.test(it.end) ? it.end : "" };
     });
     var g = data.goal;
     data.goal = g && typeof g === "object" && parseFloat(g.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(g.date))

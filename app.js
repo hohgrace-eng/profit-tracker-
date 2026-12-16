@@ -14,7 +14,7 @@
   var B = window.PPBusinesses;
 
   var data = S.load();
-  var TABS = ["business", "stock", "promo", "learn", "settings"];
+  var TABS = ["business", "menu", "stock", "promo", "learn", "settings"];
   var ui = {
     tab: "business",
     picking: false,         // showing the "what business?" screen even though one is chosen
@@ -26,6 +26,8 @@
     pendingDelete: null,
     pendingStock: null,     // stock item waiting for a second tap to delete
     viewKey: null,          // start of the period shown in the Transactions list (null = the current one)
+    menuEdit: null,         // id of the menu item being edited
+    pendingMenu: null,      // id of the menu item waiting for a second tap to delete
     editGoal: false,        // showing the goal form even though a goal is set
     fresh: false            // true right after a tab is drawn, so the chart can animate in once
   };
@@ -275,6 +277,7 @@
 
   function render(name) {
     if (name === "business") renderBusiness();
+    else if (name === "menu") renderMenu();
     else if (name === "stock") renderStock();
     else if (name === "promo") renderPromo();
     else if (name === "learn") renderLearn();
@@ -285,6 +288,8 @@
     qs("#biz-name").textContent = (data.settings.businessName || "").trim();
     var b = biz(), chip = qs("#biz-chip");
     if (b) chip.textContent = b.label + " ▾";
+    var lab = qs("#t-menu-label");
+    if (lab) lab.textContent = menuInfo().tab;
   }
 
   /* ============================================================
@@ -1062,6 +1067,211 @@
     root.appendChild(h("div", { class: "layout stock-layout" + (data.stock.length ? "" : " no-items") }, h("div", { class: "col" }, stockForm()), h("div", { class: "col list-col" }, list)));
   }
 
+
+  /* ============================================================
+     TAB: Menu / Classes / Services  (what the business offers)
+     Products get a simple price list. Tutoring gets classes with seats and a schedule.
+     Services gets one combined section: price list plus schedule (one time, weekly...).
+     ============================================================ */
+
+  var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var REPEATS = [["once", "One time"], ["weekly", "Every week"], ["biweekly", "Every 2 weeks"], ["monthly", "Every month"]];
+
+  function menuInfo() {
+    var kind = (biz() && biz().menuKind) || "products";
+    if (kind === "classes") return { kind: kind, scheduled: true, tab: "Classes", title: "Classes", sub: "Set up your classes with a price, a number of seats, dates and times.",
+      add: "Add a class", save: "Save class", nameLabel: "Class name", priceLabel: "Price per student", costLabel: "Cost per session", capLabel: "Seats (students at once)", enrLabel: "Students enrolled", seatWord: "student", seatsWord: "students", emptyTitle: "No classes yet", emptyText: "Add a class to track its seats, schedule and income." };
+    if (kind === "services") return { kind: kind, scheduled: true, tab: "Services", title: "Services", sub: "List what you offer, then choose whether it is a one-time job or repeats.",
+      add: "Add a service", save: "Save service", nameLabel: "Service name", priceLabel: "Price per booking", costLabel: "Cost per booking", capLabel: "Clients at a time", enrLabel: "Clients booked", seatWord: "client", seatsWord: "clients", emptyTitle: "No services yet", emptyText: "Add a service to set its price and schedule." };
+    return { kind: "products", scheduled: false, tab: "Menu", title: "Menu", sub: "List what you sell, its price and what it costs you to make.",
+      add: "Add an item", save: "Save item", nameLabel: "Item name", priceLabel: "Price", costLabel: "Cost to make", emptyTitle: "No items yet", emptyText: "Add what you sell. The margin on each item is worked out for you." };
+  }
+
+  function scheduleText(it) {
+    var time = it.start ? it.start + (it.end ? "–" + it.end : "") : "";
+    var parts = [];
+    if (it.repeat === "once") {
+      if (it.date) { var t = dateParts(it.date); parts.push(WEEKDAYS[new Date(Date.UTC(t.y, t.m, t.d)).getUTCDay()] + " " + niceDate(it.date)); }
+      else parts.push("Date not set");
+    } else if (it.repeat === "monthly") {
+      parts.push(it.date ? "Monthly on day " + dateParts(it.date).d : "Every month");
+    } else {
+      var names = it.days.map(function (d) { return WEEKDAYS[d]; }).join(", ");
+      parts.push((it.repeat === "biweekly" ? "Every 2 weeks on " : "Every ") + (names || "day not set"));
+    }
+    if (time) parts.push(time);
+    if (it.repeat !== "once" && it.date) parts.push("from " + niceDate(it.date));
+    return parts.join(" · ");
+  }
+
+  function menuForm(info, editing) {
+    var it = editing || { name: "", price: "", cost: "", note: "", capacity: 1, enrolled: 0, repeat: "once", days: [], date: "", start: "", end: "" };
+    var days = it.days.slice(), repeat = it.repeat;
+    var errorEl = h("p", { class: "error", id: "menu-error", role: "alert" });
+    var nameIn = h("input", { id: "m-name", type: "text", maxlength: "40", placeholder: "e.g. " + (biz().menuHint || "Item name"), autocomplete: "off", value: it.name });
+    var priceIn = h("input", { id: "m-price", type: "number", min: "0", step: "any", inputmode: "decimal", placeholder: "0", value: it.price || "" });
+    var costIn = h("input", { id: "m-cost", type: "number", min: "0", step: "any", inputmode: "decimal", placeholder: "0", value: it.cost || "" });
+    var noteIn = h("input", { id: "m-note", type: "text", maxlength: "80", placeholder: "e.g. Contains nuts", value: it.note });
+    var capIn = h("input", { id: "m-cap", type: "number", min: "1", step: "1", inputmode: "numeric", value: it.capacity });
+    var enrIn = h("input", { id: "m-enr", type: "number", min: "0", step: "1", inputmode: "numeric", value: it.enrolled });
+    var dateIn = h("input", { id: "m-date", type: "date", value: it.date });
+    var startIn = h("input", { id: "m-start", type: "time", value: it.start });
+    var endIn = h("input", { id: "m-end", type: "time", value: it.end });
+    var repSel = h("select", { id: "m-repeat", value: repeat, onchange: function (e) { repeat = e.target.value; sync(); } },
+      REPEATS.map(function (r) { return h("option", { value: r[0], text: r[1] }); }));
+    var dayRow = h("div", { class: "day-row", role: "group", "aria-label": "Days of the week" }, WEEKDAYS.map(function (d, i) {
+      return h("button", { type: "button", class: "day-btn", id: "m-day-" + i, text: d, "aria-label": WEEKDAYS_LONG[i], "aria-pressed": String(days.indexOf(i) >= 0),
+        onclick: function (e) {
+          var at = days.indexOf(i);
+          if (at >= 0) days.splice(at, 1); else days.push(i);
+          e.currentTarget.setAttribute("aria-pressed", String(days.indexOf(i) >= 0));
+        } });
+    }));
+    var daysField = h("div", { class: "field" }, h("span", { class: "label", text: "Days" }), dayRow);
+    var dateLabel = h("label", { for: "m-date", text: "Date" });
+    function sync() {
+      daysField.hidden = !(repeat === "weekly" || repeat === "biweekly");
+      dateLabel.textContent = repeat === "once" ? "Date" : repeat === "monthly" ? "Starting date (day of the month)" : "Starting from (optional)";
+    }
+
+    var form = h("form", { class: "card", novalidate: true, onsubmit: function (ev) {
+        ev.preventDefault();
+        var name = nameIn.value.trim(), price = parseFloat(priceIn.value), cost = parseFloat(costIn.value);
+        if (!name) { errorEl.textContent = "Enter a name."; nameIn.focus(); return; }
+        if (!isFinite(price) || price <= 0) { errorEl.textContent = "Enter a price greater than 0."; priceIn.focus(); return; }
+        var rec = { id: it.id || S.newId(), name: name.slice(0, 40), price: price, cost: isFinite(cost) && cost > 0 ? cost : 0,
+          note: noteIn.value.trim().slice(0, 80), capacity: 1, enrolled: 0, repeat: "once", days: [], date: "", start: "", end: "" };
+        if (info.scheduled) {
+          var cap = Math.floor(parseFloat(capIn.value)), enr = Math.floor(parseFloat(enrIn.value));
+          if (!isFinite(cap) || cap < 1) { errorEl.textContent = "Enter at least 1 for " + info.capLabel.toLowerCase() + "."; capIn.focus(); return; }
+          if (!isFinite(enr) || enr < 0) enr = 0;
+          if (enr > cap) { errorEl.textContent = info.enrLabel + " cannot be more than " + info.capLabel.toLowerCase() + "."; enrIn.focus(); return; }
+          if (repeat === "once" && !C.validDate(dateIn.value)) { errorEl.textContent = "Choose a date."; dateIn.focus(); return; }
+          if ((repeat === "weekly" || repeat === "biweekly") && !days.length) { errorEl.textContent = "Choose at least one day."; return; }
+          if (repeat === "monthly" && !C.validDate(dateIn.value)) { errorEl.textContent = "Choose a starting date."; dateIn.focus(); return; }
+          if (startIn.value && endIn.value && endIn.value <= startIn.value) { errorEl.textContent = "The end time must be after the start time."; endIn.focus(); return; }
+          rec.capacity = cap; rec.enrolled = enr; rec.repeat = repeat;
+          rec.days = (repeat === "weekly" || repeat === "biweekly") ? days.slice().sort() : [];
+          rec.date = C.validDate(dateIn.value) ? dateIn.value : "";
+          rec.start = startIn.value; rec.end = endIn.value;
+        }
+        if (editing) data.menu = data.menu.map(function (m) { return m.id === rec.id ? rec : m; }); else data.menu.push(rec);
+        ui.menuEdit = null;
+        persist(); renderMenu(); focusId("m-name");
+      } },
+      h("div", { class: "card-head" }, h("h3", { text: editing ? "Edit " + it.name : info.add })),
+      h("div", { class: "field" }, h("label", { for: "m-name", text: info.nameLabel }), nameIn),
+      h("div", { class: "grid-2" },
+        h("div", { class: "field" }, h("label", { for: "m-price", text: info.priceLabel }), h("div", { class: "input-group" }, h("span", { class: "affix pre", text: cur() }), priceIn)),
+        h("div", { class: "field" }, h("label", { for: "m-cost" }, info.costLabel + " ", h("span", { class: "opt", text: "(optional)" })), h("div", { class: "input-group" }, h("span", { class: "affix pre", text: cur() }), costIn))));
+    if (info.scheduled) {
+      form.appendChild(h("div", { class: "grid-2" },
+        h("div", { class: "field" }, h("label", { for: "m-cap", text: info.capLabel }), capIn),
+        h("div", { class: "field" }, h("label", { for: "m-enr", text: info.enrLabel }), enrIn)));
+      form.appendChild(h("div", { class: "field" }, h("label", { for: "m-repeat", text: "How often" }), repSel));
+      form.appendChild(daysField);
+      form.appendChild(h("div", { class: "field" }, dateLabel, dateIn));
+      form.appendChild(h("div", { class: "grid-2" },
+        h("div", { class: "field" }, h("label", { for: "m-start" }, "Start time ", h("span", { class: "opt", text: "(optional)" })), startIn),
+        h("div", { class: "field" }, h("label", { for: "m-end" }, "End time ", h("span", { class: "opt", text: "(optional)" })), endIn)));
+      sync();
+    } else {
+      form.appendChild(h("div", { class: "field" }, h("label", { for: "m-note" }, "Note ", h("span", { class: "opt", text: "(optional)" })), noteIn));
+    }
+    form.appendChild(errorEl);
+    form.appendChild(h("div", { class: "btn-row", style: "margin-top:0" },
+      h("button", { type: "submit", class: "btn", id: "menu-save", text: editing ? "Save changes" : info.add }),
+      editing ? h("button", { type: "button", class: "btn btn-secondary", id: "menu-cancel", text: "Cancel", onclick: function () { ui.menuEdit = null; renderMenu(); } }) : null));
+    return form;
+  }
+
+  function menuCard(info, it) {
+    var pending = ui.pendingMenu === it.id;
+    var margin = !info.scheduled && it.price > 0 && it.cost > 0 ? Math.round(((it.price - it.cost) / it.price) * 100) : null;
+    var top = h("div", { class: "stock-top" }, h("h4", { text: it.name }),
+      margin !== null ? h("span", { class: "status " + (margin < 0 ? "out" : margin < 20 ? "low" : ""), text: "Margin " + margin + "%" }) : null);
+    var body = [top];
+    body.push(h("div", { class: "menu-price" }, h("strong", { text: money(it.price) }), info.scheduled ? h("span", { text: " per " + (info.kind === "classes" ? "student" : "booking") }) : null,
+      it.cost > 0 ? h("span", { class: "muted small", text: "  ·  costs " + money(it.cost) + (info.scheduled ? " per session" : "") }) : null));
+    if (info.scheduled) {
+      body.push(h("div", { class: "menu-when", text: scheduleText(it) }));
+      var pct = Math.round((it.enrolled / it.capacity) * 100);
+      var full = it.enrolled >= it.capacity;
+      function setEnr(v) { it.enrolled = Math.max(0, Math.min(it.capacity, v)); persist(); renderMenu(); }
+      body.push(h("div", { class: "menu-seats" },
+        h("span", { class: "menu-seat-count", text: it.enrolled + " of " + it.capacity + " " + (it.capacity === 1 ? info.seatWord : info.seatsWord) }),
+        h("span", { class: "status " + (full ? "out" : ""), text: full ? "Full" : (it.capacity - it.enrolled) + " left" })));
+      body.push(h("div", { class: "level", role: "img", "aria-label": pct + " percent full" }, h("div", { class: "level-fill", style: "width:" + Math.max(it.enrolled ? 4 : 0, pct) + "%" })));
+      body.push(h("div", { class: "stock-controls" },
+        h("button", { type: "button", class: "step-btn", id: "me-m-" + it.id, "aria-label": "One fewer " + info.seatWord + " in " + it.name, text: "−", onclick: function () { setEnr(it.enrolled - 1); focusId("me-m-" + it.id); } }),
+        h("span", { class: "menu-enr", text: String(it.enrolled) }),
+        h("button", { type: "button", class: "step-btn", id: "me-p-" + it.id, "aria-label": "One more " + info.seatWord + " in " + it.name, text: "+", onclick: function () { setEnr(it.enrolled + 1); focusId("me-p-" + it.id); } })));
+      var income = it.enrolled * it.price - it.cost;
+      body.push(h("div", { class: "menu-money" },
+        h("span", null, "Per session now ", h("strong", { class: income >= 0 ? "pos-text" : "neg-text", text: money(income) })),
+        h("span", null, "When full ", h("strong", { text: money(it.capacity * it.price - it.cost) }))));
+    } else if (it.note) {
+      body.push(h("div", { class: "menu-when", text: it.note }));
+    }
+    body.push(h("div", { class: "stock-foot" },
+      !info.scheduled ? h("button", { type: "button", class: "btn btn-secondary btn-small", text: "Use in promos", onclick: function () {
+        var st = promoState(); st.basics.price = String(it.price); if (it.cost > 0) st.basics.cost = String(it.cost);
+        persist(); showTab("promo", true);
+      } }) : null,
+      h("button", { type: "button", class: "btn btn-secondary btn-small", text: "Edit", "aria-label": "Edit " + it.name, onclick: function () { ui.menuEdit = it.id; renderMenu(); window.scrollTo(0, 0); } }),
+      h("button", { type: "button", class: "icon-btn" + (pending ? " confirm" : ""), "aria-label": pending ? "Confirm remove " + it.name : "Remove " + it.name,
+        text: pending ? "Remove?" : "✕", onclick: function () { askMenuDelete(it.id); } })));
+    return h("div", { class: "stock-item menu-item", "data-menu": it.id }, body);
+  }
+
+  var menuTimer = null;
+  function askMenuDelete(id) {
+    clearTimeout(menuTimer);
+    if (ui.pendingMenu === id) {
+      ui.pendingMenu = null;
+      data.menu = data.menu.filter(function (m) { return m.id !== id; });
+      if (ui.menuEdit === id) ui.menuEdit = null;
+      persist(); renderMenu();
+      return;
+    }
+    ui.pendingMenu = id;
+    renderMenu();
+    menuTimer = setTimeout(function () { ui.pendingMenu = null; if (ui.tab === "menu") renderMenu(); }, 3000);
+  }
+
+  function renderMenu() {
+    var info = menuInfo();
+    var root = clear(qs("#tab-menu"));
+    root.appendChild(hello(info.title, info.sub));
+    var editing = ui.menuEdit ? data.menu.filter(function (m) { return m.id === ui.menuEdit; })[0] : null;
+    if (!editing) ui.menuEdit = null;
+
+    if (data.menu.length) {
+      var cards;
+      if (info.scheduled) {
+        var seats = 0, filled = 0, now = 0;
+        data.menu.forEach(function (m) { seats += m.capacity; filled += m.enrolled; now += m.enrolled * m.price - m.cost; });
+        cards = [
+          statCard("s-green", "box", info.title, String(data.menu.length), data.menu.filter(function (m) { return m.repeat !== "once"; }).length + " repeating"),
+          statCard("s-yellow", "clock", info.kind === "classes" ? "Seats filled" : "Booked", filled + " of " + seats, seats - filled + " left"),
+          statCard("s-blue", "wallet", "Per session now", money(now), "After session costs")];
+      } else {
+        var withCost = data.menu.filter(function (m) { return m.cost > 0; });
+        var avg = withCost.length ? Math.round(withCost.reduce(function (a, m) { return a + (m.price - m.cost) / m.price; }, 0) / withCost.length * 100) : null;
+        cards = [
+          statCard("s-green", "box", "Items", String(data.menu.length), data.menu.length === 1 ? "On your menu" : "On your menu"),
+          statCard("s-blue", "wallet", "Average margin", avg === null ? "–" : avg + "%", avg === null ? "Add costs to see this" : "Across items with a cost")];
+      }
+      root.appendChild(h("div", { class: "stat-row", id: "menu-stats" }, cards));
+    }
+
+    var list;
+    if (!data.menu.length) list = h("div", { class: "card" }, emptyState("box", info.emptyTitle, info.emptyText));
+    else list = h("div", { class: "stock-grid", id: "menu-list" }, data.menu.map(function (m) { return menuCard(info, m); }));
+    root.appendChild(h("div", { class: "layout stock-layout" + (data.menu.length ? "" : " no-items") }, h("div", { class: "col" }, menuForm(info, editing)), h("div", { class: "col list-col" }, list)));
+  }
+
   /* ============================================================
      TAB 3: Promo planner  (inputs left, live graph right)
      ============================================================ */
@@ -1173,9 +1383,11 @@
 
   function addIdea(idea) {
     var state = data.promo;
-    if (state.slots.length < 3) state.slots.push(slotFromIdea(idea)); else state.slots[2] = slotFromIdea(idea);
+    var at;
+    if (state.slots.length < 3) { state.slots.push(slotFromIdea(idea)); at = state.slots.length - 1; } else { state.slots[2] = slotFromIdea(idea); at = 2; }
     persist();
     renderPromo();
+    focusId("p" + at + "-name"); // the new card opens ready to rename or adjust
   }
 
   // Ranked by fit for the business and stage (set in businesses.js). Promos that would lose money at the student's own numbers are left out.
@@ -1215,7 +1427,7 @@
           h("div", { class: "rec-name" }, p.idea.name, i === 0 ? h("span", { class: "badge badge-best", text: "Best fit" }) : null),
           h("div", { class: "rec-why", text: B.WHY[st][p.idea.type] })),
         h("div", { class: "rec-num" }, num, !r.error ? h("span", { class: "badge badge-" + r.risk.level, text: r.risk.label }) : null),
-        h("button", { type: "button", class: "btn btn-secondary btn-small", text: "Add", "aria-label": "Add " + p.idea.name, onclick: function () { addIdea(p.idea); } }));
+        h("button", { type: "button", class: "btn btn-secondary btn-small", text: "Add and edit", "aria-label": "Add " + p.idea.name + " and edit it", onclick: function () { addIdea(p.idea); } }));
     })));
 
     var shown = picks.map(function (p) { return p.idx; });
@@ -1224,9 +1436,7 @@
     box.appendChild(h("div", { class: "chips" },
       more.map(function (idea) {
         return h("button", { type: "button", class: "idea", text: "+ " + idea.name, onclick: function () { addIdea(idea); } });
-      }),
-      h("button", { type: "button", class: "idea idea-own", id: "create-own", text: "+ Create your own",
-        onclick: function () { addIdea({ name: typeLabel("custom"), type: "custom", params: {} }); focusId("p" + (data.promo.slots.length - 1) + "-name"); } })));
+      })));
   }
 
   function renderPromo() {
@@ -1235,7 +1445,7 @@
     var b = biz();
     var left = h("div", { class: "col" });
     promoSide = h("aside", { class: "side", "aria-label": "Promotion chart" });
-    root.appendChild(hello("Promotions", "Compare promotions and see how many extra sales each one needs to cover its cost."));
+    root.appendChild(hello("Promotions", "Compare promotions and see how many extra sales each one needs to cover its cost. Add any recommendation, then rename it or change its numbers."));
     root.appendChild(h("div", { class: "layout" }, left, promoSide));
 
     recBox = h("div", { class: "card" });
@@ -1247,7 +1457,7 @@
       left.appendChild(h("div", { class: "btn-row", style: "margin:0 0 16px" },
         h("button", { type: "button", class: "btn btn-secondary", text: "Add another promotion", onclick: function () {
           var used = state.slots.map(function (s) { return s.type; });
-          var pick = ["percent", "bogo", "bundle", "sample", "stamp", "dollar", "subscription", "custom"].filter(function (t) { return used.indexOf(t) < 0; })[0] || "percent";
+          var pick = ["percent", "bogo", "bundle", "sample", "stamp", "dollar", "subscription"].filter(function (t) { return used.indexOf(t) < 0; })[0] || "percent";
           state.slots.push(newSlot(pick));
           persist(); renderPromo();
           focusId("slot-type-" + (state.slots.length - 1));
@@ -1287,7 +1497,7 @@
 
     var typeSel = h("select", { id: "slot-type-" + index, "aria-label": "Promotion type", value: slot.type,
       onchange: function (e) { slot.type = e.target.value; slot.name = typeLabel(slot.type); slot.params = defaultParams(slot.type); persist(); renderPromo(); focusId("slot-type-" + index); } },
-      C.PROMO_TYPES.map(function (t) { return h("option", { value: t.id, text: typeLabel(t.id) }); }));
+      C.PROMO_TYPES.filter(function (t) { return t.id !== "custom" || slot.type === "custom"; }).map(function (t) { return h("option", { value: t.id, text: typeLabel(t.id) }); }));
 
     return h("div", { class: "card promo-card c" + index },
       h("div", { class: "card-head" },
@@ -1297,11 +1507,9 @@
               onclick: function () { state.slots.splice(index, 1); persist(); renderPromo(); } })
           : null),
       h("div", { class: "field" }, typeSel),
-      slot.type === "custom"
-        ? h("div", { class: "field" }, h("label", { for: "p" + index + "-name", text: "Promotion name" }),
-            h("input", { id: "p" + index + "-name", type: "text", maxlength: "40", placeholder: "Custom promotion", value: slot.name === typeLabel("custom") ? "" : slot.name,
-              oninput: function (e) { slot.name = e.target.value.trim() || typeLabel("custom"); persist(); updatePromoResults(); } }))
-        : null,
+      h("div", { class: "field" }, h("label", { for: "p" + index + "-name", text: "Promotion name" }),
+        h("input", { id: "p" + index + "-name", type: "text", maxlength: "40", placeholder: typeLabel(slot.type), value: slot.name,
+          oninput: function (e) { slot.name = e.target.value.trim() || typeLabel(slot.type); persist(); updatePromoResults(); } })),
       h("div", { class: "promo-fields" }, fieldsFor(slot.type).map(function (f) { return promoField(slot, f, index); })));
   }
 
@@ -1487,7 +1695,7 @@
   }
 
   function deleteAll() {
-    if (!window.confirm("Delete all sales, costs, stock and promotion plans? This cannot be undone.")) return;
+    if (!window.confirm("Delete all sales, costs, menu, stock and promotion plans? This cannot be undone.")) return;
     data = S.emptyData();
     data.welcomed = true;
     ui.draft = null;
