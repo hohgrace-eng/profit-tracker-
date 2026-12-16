@@ -7,7 +7,7 @@
   "use strict";
 
   var KEY = "profitpal-data";
-  var DATA_VERSION = 4;
+  var DATA_VERSION = 5;
 
   function emptyData() {
     return {
@@ -17,12 +17,12 @@
       entries: [],
       // Promo planner state: {basics:{price,cost,baseline}, slots:[{type, params}]}. null until first used.
       promo: null,
-      // Stock left of items to sell: {id, name, qty, low (warn at or below this), max (what "full" looks like), cost (optional, each), expires (optional "YYYY-MM-DD"), expired (last auto-removal: {qty, date} or null)}
+      // Stock: {id, name, kind:"sale" (sold to customers) or "supply" (overheads such as packaging, never "out of stock"), qty, low (warn at or below this), max (what "full" looks like), cost (optional, each), expires (optional "YYYY-MM-DD"), expired (last auto-removal: {qty, date} or null)}
       stock: [],
       // Optional profit goal: {amount, date:"YYYY-MM-DD"} or null
       goal: null,
       // Menu / classes / services (what the business offers):
-      // {id, name, price, cost (optional), note, capacity, enrolled, repeat:"once"|"weekly"|"biweekly"|"monthly", days:[0-6, Sunday = 0], date:"YYYY-MM-DD" or "", start:"HH:MM" or "", end:"HH:MM" or ""}
+      // {id, name, price, cost (optional), note, pick (seller's choice), capacity, enrolled, repeat:"once"|"weekly"|"biweekly"|"monthly", days:[0-6, Sunday = 0], date:"YYYY-MM-DD" or "", start:"HH:MM" or "", end:"HH:MM" or ""}
       menu: [],
       welcomed: false
     };
@@ -39,7 +39,7 @@
     data.stock = (Array.isArray(data.stock) ? data.stock : []).filter(function (it) { return it && typeof it === "object" && typeof it.name === "string"; }).map(function (it) {
       function n(v) { var x = parseFloat(v); return isFinite(x) && x > 0 ? x : 0; }
       var qty = Math.floor(n(it.qty)), low = Math.floor(n(it.low));
-      return { id: typeof it.id === "string" && it.id ? it.id : newId(), name: it.name.slice(0, 40), qty: qty, low: low,
+      return { id: typeof it.id === "string" && it.id ? it.id : newId(), name: it.name.slice(0, 40), kind: it.kind === "supply" ? "supply" : "sale", qty: qty, low: low,
         max: Math.max(Math.floor(n(it.max)), qty, low, 1), cost: n(it.cost),
         expires: typeof it.expires === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.expires) ? it.expires : "",
         expired: it.expired && typeof it.expired === "object" && /^\d{4}-\d{2}-\d{2}$/.test(String(it.expired.date)) && Math.floor(n(it.expired.qty)) > 0
@@ -51,7 +51,7 @@
       var capacity = Math.max(1, Math.floor(n(it.capacity)) || 1);
       var days = (Array.isArray(it.days) ? it.days : []).map(Number).filter(function (d, i, a) { return d >= 0 && d <= 6 && d === Math.floor(d) && a.indexOf(d) === i; }).sort();
       return { id: typeof it.id === "string" && it.id ? it.id : newId(), name: it.name.trim().slice(0, 40), price: n(it.price), cost: n(it.cost),
-        note: typeof it.note === "string" ? it.note.slice(0, 80) : "",
+        note: typeof it.note === "string" ? it.note.slice(0, 80) : "", pick: it.pick === true,
         capacity: capacity, enrolled: Math.min(capacity, Math.floor(n(it.enrolled))),
         repeat: ["once", "weekly", "biweekly", "monthly"].indexOf(it.repeat) >= 0 ? it.repeat : "once",
         days: days, date: typeof it.date === "string" && DATE.test(it.date) ? it.date : "",
@@ -133,9 +133,10 @@
   // A few made-up items for the example cupcake stall.
   function exampleStock() {
     return [
-      { id: newId() + "s1", name: "Vanilla cupcakes", qty: 24, low: 8, max: 36, cost: 1.2 },
-      { id: newId() + "s2", name: "Chocolate cupcakes", qty: 6, low: 8, max: 36, cost: 1.4 },
-      { id: newId() + "s3", name: "Gift boxes", qty: 0, low: 3, max: 12, cost: 0.8 }
+      { id: newId() + "s1", name: "Vanilla cupcakes", kind: "sale", qty: 24, low: 8, max: 36, cost: 1.2 },
+      { id: newId() + "s2", name: "Chocolate cupcakes", kind: "sale", qty: 6, low: 8, max: 36, cost: 1.4 },
+      { id: newId() + "s3", name: "Gift boxes", kind: "sale", qty: 0, low: 3, max: 12, cost: 0.8 },
+      { id: newId() + "s4", name: "Paper cups", kind: "supply", qty: 0, low: 20, max: 100, cost: 0.1 }
     ];
   }
 

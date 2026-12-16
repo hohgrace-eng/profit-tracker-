@@ -731,10 +731,17 @@
     return "ok";
   }
 
+  // Items for sale are counted as items, units, low and out. Supplies (packaging and other overheads) are counted separately,
+  // so an empty box of wrapping paper never shows up as something a customer cannot buy.
   function stockSummary(items) {
-    var out = { items: 0, units: 0, low: 0, out: 0, value: 0 };
+    var out = { items: 0, units: 0, low: 0, out: 0, value: 0, supplies: 0, suppliesLow: 0 };
     (items || []).forEach(function (it) {
       var st = stockStatus(it), qty = Math.max(0, Math.floor(num(it.qty)));
+      if (it.kind === "supply") {
+        out.supplies++;
+        if (st !== "ok") out.suppliesLow++;
+        return;
+      }
       out.items++;
       out.units += qty;
       out.value += qty * num(it.cost);
@@ -744,8 +751,51 @@
     return out;
   }
 
+  // Labels for menu items, worked out from recorded sales. A sale counts for an item when it carries the item's id or its note matches the item's name.
+  // Needs at least two items to compare. Ties share a label.
+  function menuInsights(menu, entries, opts) {
+    var useMargin = !opts || opts.margin !== false;
+    var res = {};
+    (menu || []).forEach(function (m) { res[m.id] = { units: 0, sales: 0, labels: [] }; });
+    var byName = {};
+    (menu || []).forEach(function (m) { byName[String(m.name).trim().toLowerCase()] = m.id; });
+    (entries || []).forEach(function (e) {
+      if (!e || e.type !== "revenue") return;
+      var id = res[e.menuId] ? e.menuId : byName[String(e.note || "").trim().toLowerCase()];
+      if (!id || !res[id]) return;
+      res[id].units += num(e.qty) > 0 ? Math.floor(num(e.qty)) : 1;
+      res[id].sales += num(e.amount);
+    });
+    var list = menu || [];
+    function top(valueOf, eligible) {
+      var best = -Infinity, ids = [];
+      list.filter(eligible).forEach(function (m) {
+        var v = valueOf(m);
+        if (v > best + 1e-9) { best = v; ids = [m.id]; } else if (Math.abs(v - best) <= 1e-9) ids.push(m.id);
+      });
+      return { best: best, ids: ids };
+    }
+    if (list.length >= 2) {
+      var seller = top(function (m) { return res[m.id].units; }, function (m) { return res[m.id].units > 0; });
+      var earner = top(function (m) { return res[m.id].sales; }, function (m) { return res[m.id].sales > 0; });
+      var withCost = list.filter(function (m) { return num(m.cost) > 0 && num(m.price) > num(m.cost); });
+      var margin = useMargin && withCost.length >= 2
+        ? top(function (m) { return (num(m.price) - num(m.cost)) / num(m.price); }, function (m) { return withCost.indexOf(m) >= 0; }) : { ids: [] };
+      list.forEach(function (m) {
+        var l = res[m.id].labels;
+        if (m.pick) l.push("Seller's choice");
+        if (seller.ids.indexOf(m.id) >= 0 && seller.ids.length < list.length) l.push("Best seller");
+        if (earner.ids.indexOf(m.id) >= 0 && seller.ids.indexOf(m.id) < 0 && earner.ids.length < list.length) l.push("Top earner");
+        if (margin.ids.indexOf(m.id) >= 0 && margin.ids.length < withCost.length) l.push("Best margin");
+      });
+    } else {
+      list.forEach(function (m) { if (m.pick) res[m.id].labels.push("Seller's choice"); });
+    }
+    return res;
+  }
+
   var api = {
-    stockStatus: stockStatus, stockSummary: stockSummary, goalPlan: goalPlan, previousPeriod: previousPeriod,
+    menuInsights: menuInsights, stockStatus: stockStatus, stockSummary: stockSummary, goalPlan: goalPlan, previousPeriod: previousPeriod,
     COST_CATEGORIES: COST_CATEGORIES, PROMO_TYPES: PROMO_TYPES, catInfo: catInfo,
     num: num, fmtMoney: fmtMoney, fmtPct: fmtPct, plural: plural, periodWord: periodWord,
     validDate: validDate, addDays: addDays, periodStart: periodStart, nextPeriod: nextPeriod, periodLabel: periodLabel,

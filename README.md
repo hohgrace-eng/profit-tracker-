@@ -45,13 +45,13 @@ Open `businesses.js`, copy one block (for example `flowers`), paste it below the
 - `ideas`, the ready-made promotions
 
 ### Stock
-Each item has a low-stock alert level. At or below it the card shows "Low stock", and at zero it shows "Out of stock". The Overview tab also shows a reminder. When you record a sale you can choose an item under "Deduct from stock" and its quantity goes down by the number sold. Stock is saved with everything else and included in backups. The code is `renderStock` in `app.js`. The calculations (`stockStatus` and `stockSummary`) are in `calc.js`.
+Each item is either an **item for sale** or a **supply or overhead** (packaging, ingredients, tools). Supplies are listed separately and show "Running low" or "Used up" instead of "Out of stock", so an empty roll of wrapping paper is not counted as something customers cannot buy. Supplies are not offered when you record a sale. Each item has a low-stock alert level. At or below it the card shows "Low stock", and at zero it shows "Out of stock". The Overview tab also shows a reminder. When you record a sale you can choose an item under "Deduct from stock" and its quantity goes down by the number sold. Stock is saved with everything else and included in backups. The code is `renderStock` in `app.js`. The calculations (`stockStatus` and `stockSummary`) are in `calc.js`.
 
-Bouquet and food and drink businesses can also set an expiry date on each item. On that date the remaining stock is removed automatically and the card keeps a note of how many were removed. There is one expiry date per item, so update it when you restock. To turn this on for another business type, add `perishable: true` to it in `businesses.js`.
+Bouquet and food and drink businesses can also set an expiry date on each item. On that date the remaining stock is removed automatically and the card keeps a note of how many were removed. There is one expiry date per item, so update it when you restock. The date box only shows on cards that have a date. Use "Add expiry date" on a card to add one. To turn this on for another business type, add `perishable: true` to it in `businesses.js`.
 
 ### Menu, classes and services
 Each business type has a `menuKind` in `businesses.js`:
-- `products` (bouquets, food and drink, crafts, clothing, other): a price list with cost and margin per item, and a button that sends an item's price and cost to the promotion planner.
+- `products` (bouquets, food and drink, crafts, clothing, other): shown as a menu, with the name, a dotted line and the price on the right. Labels are added from your sales: Best seller (most units sold), Top earner (most sales), Best margin (highest margin) and Seller's choice, which you set yourself. To count sales, pick the item under "Menu item" when you record a sale. The labels are worked out by `menuInsights` in `calc.js`.
 - `classes` (tutoring): classes with a price per student, seats, students enrolled, a schedule (days, dates, times) and income per session.
 - `services`: one combined section with a price list and a schedule. A service can be one time, every week, every 2 weeks or every month.
 
@@ -63,10 +63,10 @@ The tab names, labels and help text are in `menuInfo` in `app.js`, and the data 
 - Subscription ideas (for example "Monthly bouquet subscription") are normal entries in each business's `ideas` list. They use the `subscription` type, where one extra sale means one new subscriber.
 
 ### Business stages and recommendations
-On the Promotions tab you choose a stage (Just starting, Established, Holiday period or Quiet period) and see a "Best fit" list for your business type. Promotions that would lose money at your own numbers are left out of the top picks.
+On the Promotions tab you choose a stage (Just starting, Established, Holiday period or Quiet period; tutoring uses Exam season and School holidays) and see a "Best fit" list for your business type. Promotions that would lose money at your own numbers are left out of the top picks.
 
 In `businesses.js`:
-- `STAGES` lists the stages.
+- `STAGES` lists the stages. A business can rename them with `stageLabels` and replace any reason with its own `why` block (tutoring does both).
 - `WHY` holds the one-line reason shown under each recommendation, by stage and promotion type.
 - In each business, `recommend` lists the best ideas for each stage as positions in that business's `ideas` list (0 is the first idea), best first. Edit these numbers to change what is recommended.
 

@@ -27,6 +27,19 @@
     { id: "slow", label: "Quiet period" }
   ];
 
+  // Some businesses are busy at different times of year. These replace the stage names for that business.
+  // The stage keeps its meaning: "holiday" is the high-demand stage and "slow" is the low-demand stage.
+  function stageLabel(b, id) {
+    var over = b && b.stageLabels && b.stageLabels[id];
+    if (over) return over;
+    return (STAGES.filter(function (s) { return s.id === id; })[0] || {}).label || id;
+  }
+
+  // The one-line reason under a recommendation. A business can override any reason with its own "why" block.
+  function why(b, stage, type) {
+    return (b && b.why && b.why[stage] && b.why[stage][type]) || (WHY[stage] && WHY[stage][type]) || "";
+  }
+
 
   // One-line reason for each promo type at each stage.
   var WHY = {
@@ -117,6 +130,27 @@
     {
       id: "tutoring", emoji: "📚", label: "Tutoring and homework help",
       menuKind: "classes", menuHint: "Year 9 maths group",
+      stageLabels: { holiday: "Exam season", slow: "School holidays" },
+      why: {
+        holiday: {
+          bundle: "Students want more sessions before exams, so sell larger packs instead of cutting prices.",
+          bogo: "Rewards students who book a block of sessions while demand is high.",
+          percent: "Demand is high, so you may not need discounts. Keep them small.",
+          stamp: "Keeps students booking regularly through the exam run-up.",
+          sample: "Not needed while demand is high, but a trial can fill spare seats.",
+          dollar: "A small referral reward brings in friends who are revising together.",
+          subscription: "A monthly plan covers a student's revision period and keeps them booked."
+        },
+        slow: {
+          percent: "A time-limited discount can fill sessions while school is out.",
+          bogo: "Helps keep students booking while demand is low.",
+          dollar: "A small voucher can persuade families to book a holiday session.",
+          stamp: "Keeps regular students coming back during the break.",
+          bundle: "Catch-up packs raise spend per student when fewer are booking.",
+          sample: "A free trial can bring in students to prepare for next term.",
+          subscription: "A plan gives students a reason to keep going over the break."
+        }
+      },
       item: "session", items: "sessions", samples: "free trials",
       price: "20", cost: "2", baseline: "8",
       tips: { materials: "Share worksheets digitally instead of printing, and reuse materials across students." },
@@ -236,7 +270,7 @@
     return null;
   }
 
-  var api = { LIST: LIST, STAGES: STAGES, WHY: WHY, COST_TIPS: COST_TIPS, costTip: costTip, get: get };
+  var api = { LIST: LIST, STAGES: STAGES, stageLabel: stageLabel, why: why, WHY: WHY, COST_TIPS: COST_TIPS, costTip: costTip, get: get };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PPBusinesses = api;
 })(typeof window !== "undefined" ? window : globalThis);

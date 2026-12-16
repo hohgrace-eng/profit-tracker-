@@ -649,3 +649,41 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .menu-item .stock-foot { gap: 6px; }
 .menu-item .stock-foot .btn-small { padding-left: 11px; padding-right: 11px; }
 .menu-item .stock-foot .icon-btn { min-width: 34px; }
+
+/* ---------- Menu sheet ---------- */
+.menu-sheet { padding: 24px 26px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 2px solid var(--ink); }
+.sheet-head h3 { margin: 0; font-family: var(--display, inherit); font-size: 1.35rem; letter-spacing: .01em; }
+.sheet-list { list-style: none; margin: 0; padding: 0; }
+.sheet-row { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.sheet-row:last-child { border-bottom: 0; }
+.sheet-line { display: flex; align-items: baseline; gap: 8px; }
+.sheet-name { font-size: 1.08rem; font-weight: 700; overflow-wrap: anywhere; }
+.sheet-dots { flex: 1; min-width: 16px; border-bottom: 2px dotted var(--line-strong); transform: translateY(-4px); }
+.sheet-price { font-size: 1.12rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sheet-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.sheet-facts { font-size: .85rem; color: var(--muted); }
+.sheet-actions { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; opacity: .85; }
+.sheet-row:hover .sheet-actions, .sheet-actions:focus-within { opacity: 1; }
+.tag-row { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.tag { font-size: .72rem; font-weight: 800; letter-spacing: .02em; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.tag-seller { background: var(--warn-soft); color: var(--warn); }
+.tag-earner { background: var(--info-soft); color: var(--info); }
+.tag-margin { background: var(--good-soft); color: var(--good); }
+.tag-pick { background: var(--orange-soft); color: #9a4d12; }
+.menu-item .tag-row { margin: 6px 0 0; }
+.link-btn { font: inherit; font-size: .84rem; font-weight: 700; background: none; border: 0; padding: 4px 0; color: var(--brand-dark); cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color .2s, color .2s; }
+.link-btn:hover { text-decoration-color: currentColor; }
+.link-btn.danger { color: var(--muted); } .link-btn.danger:hover { color: var(--bad); }
+.link-btn.confirm { color: var(--bad); text-decoration-color: currentColor; }
+
+/* ---------- Stock groups, supplies ---------- */
+.group-title { margin: 4px 0 10px; font-size: 1.05rem; }
+#stock-list > .stock-grid + .group-title { margin-top: 26px; }
+.group-sub { margin: -6px 0 12px; font-size: .86rem; color: var(--muted); }
+.stock-expiry { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 8px 0 2px; }
+.stock-item.supply { border-top-color: var(--info); background: color-mix(in srgb, var(--card) 94%, var(--info-soft)); }
+.stock-item.supply.low, .stock-item.supply.out { border-top-color: #f2b93b; }
+.stock-item.supply.out .stock-num { color: var(--warn); }
+.stock-item.supply.out .level-fill { background: #f2b93b; }
+.stock-item.supply .status.out { background: var(--warn-soft); color: var(--warn); }
