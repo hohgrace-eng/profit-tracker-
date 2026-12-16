@@ -1,142 +1,61 @@
 # ProfitPal 💰
 
-A free, friendly profit tracker and promo planner for student start-ups.
+A profit tracker and promo planner for student businesses. Pick your kind of business first, then:
 
-- **Add numbers**: log sales and costs in a simple form
-- **My results**: profit, margin, break-even, a chart over time, and plain-English tips
-- **Promo planner**: find out how many *extra* customers a discount, buy-X-get-Y, bundle, free samples or loyalty card needs before it pays off, and compare up to three promos side by side
-- **Learn**: a glossary with (?) tooltips everywhere ("What is COGS?")
-- Everything is saved **in the browser only**. No accounts, no servers, nothing uploaded.
+- **My business:** type in sales and costs on the left. The graph on the right updates as you type and stays in view as you scroll.
+- **Promo planner:** pick ready-made promo ideas for your kind of business, change the numbers, and watch the graph show how many extra sales each promo needs to pay off.
 
-It is plain HTML, CSS and JavaScript. There is nothing to install or build, which makes it easy to host on GitHub Pages and easy for other students to fork and change.
+Everything is saved in the browser only. Nothing is uploaded.
 
----
+## Put it on GitHub (no folders, so uploading is easy)
 
-## Part 1: Put it on GitHub and get a live website
+All files sit in one flat list, so you can select them all and drag them in.
 
-You need a free GitHub account (github.com). Pick **Option A** (no software) or **Option B** (command line).
+1. Unzip the download.
+2. Open your repository on github.com, click **Add file → Upload files**.
+3. Select **all the files** from the unzipped folder and drag them in. Files with the same name replace the old ones.
+4. Click **Commit changes**.
+5. **Settings → Pages →** Source: *Deploy from a branch* → Branch: `main` and `/ (root)` → **Save**.
+6. After a minute your site is at `https://YOUR-USERNAME.github.io/REPOSITORY-NAME/`.
 
-### Option A: in the browser, no software needed
+Refresh with Ctrl+Shift+R (Cmd+Shift+R on Mac) to see updates.
 
-1. Unzip the `profitpal` folder on your computer.
-2. Go to github.com and click **+** (top right) → **New repository**.
-3. Name it `profitpal`, keep it **Public**, and click **Create repository**.
-4. On the new repo page click **uploading an existing file**.
-5. Open the unzipped folder and drag in **everything inside it**: `index.html`, `README.md`, and the `css`, `js` and `tests` folders. (Don't upload `node_modules` if you have one.)
-   Folders must keep their structure. Dragging the folders themselves works in Chrome, Edge and Firefox.
-6. Scroll down and click **Commit changes**.
-7. Go to **Settings → Pages** (left sidebar).
-8. Under **Build and deployment → Source** choose **Deploy from a branch**. Under **Branch** choose `main` and `/ (root)`, then **Save**.
-9. Wait 1–2 minutes and refresh the page. A link appears at the top: `https://YOUR-USERNAME.github.io/profitpal/`. That's your live app. Share the link with anyone.
+## Customise it
 
-### Option B: with Git (command line)
+Open a file on GitHub, click the pencil icon ✏️, edit, then **Commit changes**.
 
-```bash
-cd profitpal
-git init
-git add .
-git commit -m "First version of ProfitPal"
-git branch -M main
-git remote add origin https://github.com/YOUR-USERNAME/profitpal.git
-git push -u origin main
-```
-Then do steps 7–9 above to turn on GitHub Pages.
-
-### Checking it works
-Open the live link, click **Explore with example data**, and look at the results and Promo planner tabs. If the page looks unstyled, a folder was uploaded in the wrong place. `index.html` must sit next to the `css` and `js` folders.
-
-### Updating it later
-Edit a file on GitHub (click the file → ✏️ pencil → **Commit changes**). The live site updates in a minute or two.
-
----
-
-## Part 2: Customise how it looks
-
-All the colours and sizes are at the top of **`css/style.css`**. Change a value and the whole app updates.
-
-```css
-:root {
-  --brand: #0f766e;      /* main colour: buttons, active tab */
-  --brand-soft: #d9f2ee; /* light tint of it */
-  --good: #15803d;       /* profit (green) */
-  --bad: #c62828;        /* loss (red) */
-  --radius: 14px;        /* how round the corners are */
-  --base-size: 17px;     /* overall text size */
-  --max-width: 880px;    /* how wide it gets on big screens */
-}
-```
-
-Try a purple theme: set `--brand: #6d28d9;` and `--brand-soft: #ede9fe;`. There's a second block just below it for dark mode (it switches automatically if the user's phone or computer is in dark mode).
-
-| I want to change… | Edit this |
+| I want to change… | File |
 |---|---|
-| Name, logo emoji, tagline | `index.html` → the `<header>` section (`💰`, `ProfitPal`) and the `<title>` |
-| Tab names and emoji | `index.html` → the five `<button role="tab">` lines |
-| Definitions in the (?) tooltips | `js/glossary.js` (plain text, one block per word) |
-| Cost categories (e.g. add "Delivery") | `js/calc.js` → `COST_CATEGORIES` at the top. `kind: "variable"` means it grows with each sale (COGS), `"fixed"` means it doesn't. |
-| Currency options | `js/app.js` → search for `datalist`, or students can just type their own symbol in Settings |
-| The wording of tips ("Your biggest cost is…") | `js/calc.js` → the `insights` function |
-| The wording of promo results | `js/calc.js` → the `calc…` functions near the bottom |
+| The business types, their words, starting numbers and promo ideas | `businesses.js` |
+| Colours, text size, corner roundness | `style.css` (first 60 lines) |
+| App name, 💰 logo, tab names | `index.html` |
+| Glossary words | `glossary.js` |
+| Cost categories and promo maths | `calc.js` |
+| Screens and buttons | `app.js` |
 
----
+### Add your own business type
+Open `businesses.js`, copy one block (for example the `flowers` one), paste it below, and change:
+- `id` (one lowercase word), `emoji`, `label`
+- `item` / `items` (the words used in forms, like "bouquet" / "bouquets")
+- `price`, `cost`, `baseline` (the starting numbers in the promo planner)
+- `categories` (what the cost types are called)
+- `ideas` (the one-click promo ideas)
 
-## Part 3: Add features later
+### Stages and recommendations
+On the Promo planner tab, students pick a stage (Just starting, Steady & growing, Holiday rush, Slow period) and see a "Best fit" list for their business. Promos that would lose money at the student's own numbers are left out of the top picks.
+In `businesses.js`:
+- `STAGES` is the list of stages (name, emoji).
+- `WHY` is the one-line reason shown under each pick, per stage and promo type.
+- In each business, `recommend` lists the best ideas per stage as positions in that business's `ideas` list (0 is the first idea), best first. Edit these numbers to change what is recommended.
+- The **Compare these 3** button puts the top picks side by side on the graph.
 
-The code is split so each job lives in one place:
+### Add a promo type
+Write a `calc…` function in `calc.js` (copy `calcBogo`), add it in `calcPromo` and `PROMO_TYPES`, then add its input boxes in `fieldsFor` in `app.js`. Return a `line` (slope and intercept) so it shows on the graph.
 
-| File | What it does |
-|---|---|
-| `index.html` | The page skeleton and tabs |
-| `css/style.css` | Looks (colours, spacing) |
-| `js/calc.js` | **All the maths**: profit, break-even, insights, the five promo calculators |
-| `js/storage.js` | Saving in the browser, backup/restore, example data |
-| `js/glossary.js` | Plain-English definitions |
-| `js/app.js` | Builds each screen and connects the buttons |
-| `tests/` | Automatic checks that the maths and screens still work |
+## How the graph reads
+Each promo is a line. The bottom axis is how many **extra** sales you win. The side axis is how much **more or less** profit you make compared with not running the promo. Where a line crosses the dashed zero line is the break-even point. A dashed faded line never crosses zero, which means the promo loses money on every sale.
 
-### Add a new promo type (e.g. "Happy hour")
-1. In `js/calc.js`, write a `calcHappyHour(b, p)` function (copy `calcBogo` as a starting point) and add a `case "happyhour":` in `calcPromo`, plus an entry in `PROMO_TYPES`.
-2. In `js/app.js`, add a `case "happyhour":` in `fieldsFor` listing the input boxes it needs.
-3. Done. The form, the live results and the side-by-side comparison pick it up automatically.
+## Using the data elsewhere
+Settings has CSV downloads that open in Excel, Google Sheets and Power BI, and a backup file you can restore.
 
-### Add a new tab (e.g. "Goals")
-1. `index.html`: add a `<button role="tab" id="t-goals" data-tab="goals" …>` and a `<section id="tab-goals" role="tabpanel" hidden></section>`.
-2. `js/app.js`: add `"goals"` to `TABS`, add a line to `render()`, and write `renderGoals()`.
-
-### Add a new glossary word
-Add an entry in `js/glossary.js`, then anywhere in `app.js` use `term("yourkey", "Words to show")` to get the (?) button.
-
-### Saved data and new fields
-Saved data carries a version number (`DATA_VERSION` in `storage.js`). When you add a new field, raise the number and add a step in `migrate()`. Students' existing data then upgrades without breaking.
-
-### Run the automatic checks (optional)
-You need [Node.js](https://nodejs.org). In the project folder:
-```bash
-npm install
-npm test
-```
-This checks the maths against hand-worked examples and clicks through every screen in a pretend browser. Run it after every change. If something breaks, it tells you what.
-
-### Ideas for next versions
-- Edit an entry (right now you delete and re-add)
-- "What's the biggest discount I can afford?" in the promo planner
-- Save several promo plans by name
-- Target setting ("I want $200 profit this month")
-- Print or PDF summary for a class presentation
-
-Use GitHub **Issues** as a to-do list, and make a new **branch** for each feature so you can roll back anything that doesn't work.
-
----
-
-
-## Privacy
-
-Everything is stored in your own browser (`localStorage`). Nothing is sent anywhere, and there is no tracking. Clearing your browser's site data erases it, so use **Settings → Download backup** regularly.
-
-## Honest limits
-
-- The promo planner gives a *guide*, not a promise. It assumes the promo lasts one day/week/month and that your regular customers also use the deal (the cautious case).
-- It's a learning tool, not financial advice.
-
-## Licence
-MIT. Free to use, change and share.
+MIT licence.

@@ -18,38 +18,36 @@
         <span class="logo" aria-hidden="true">💰</span>
         <div>
           <h1>ProfitPal</h1>
-          <p id="biz-name" class="biz">Track your profit. Test your promos.</p>
+          <p id="biz-name" class="biz"></p>
         </div>
       </div>
-      <p class="saved">🔒 Saved only on this device</p>
+      <button type="button" id="biz-chip" class="chip" hidden></button>
     </div>
-    <nav class="tabs" role="tablist" aria-label="Sections">
+    <nav id="tabs" class="tabs" role="tablist" aria-label="Sections" hidden>
       <div class="wrap tabs-row">
-        <button role="tab" id="t-add" data-tab="add" aria-controls="tab-add" aria-selected="true">➕ Add numbers</button>
-        <button role="tab" id="t-results" data-tab="results" aria-controls="tab-results" aria-selected="false" tabindex="-1">📈 My results</button>
-        <button role="tab" id="t-promo" data-tab="promo" aria-controls="tab-promo" aria-selected="false" tabindex="-1">🏷️ Promo planner</button>
-        <button role="tab" id="t-learn" data-tab="learn" aria-controls="tab-learn" aria-selected="false" tabindex="-1">📖 Learn</button>
-        <button role="tab" id="t-settings" data-tab="settings" aria-controls="tab-settings" aria-selected="false" tabindex="-1">⚙️ Settings</button>
+        <button role="tab" id="t-business" aria-controls="tab-business" aria-selected="true">📈 My business</button>
+        <button role="tab" id="t-promo" aria-controls="tab-promo" aria-selected="false" tabindex="-1">🏷️ Promo planner</button>
+        <button role="tab" id="t-learn" aria-controls="tab-learn" aria-selected="false" tabindex="-1">📖 Glossary</button>
+        <button role="tab" id="t-settings" aria-controls="tab-settings" aria-selected="false" tabindex="-1">⚙️ Settings</button>
       </div>
     </nav>
   </header>
 
   <main id="main" class="wrap">
     <noscript><p class="card">ProfitPal needs JavaScript to run. Please turn it on in your browser.</p></noscript>
-    <section id="tab-add" role="tabpanel" aria-labelledby="t-add"></section>
-    <section id="tab-results" role="tabpanel" aria-labelledby="t-results" hidden></section>
+    <section id="picker" hidden></section>
+    <section id="tab-business" role="tabpanel" aria-labelledby="t-business" hidden></section>
     <section id="tab-promo" role="tabpanel" aria-labelledby="t-promo" hidden></section>
     <section id="tab-learn" role="tabpanel" aria-labelledby="t-learn" hidden></section>
     <section id="tab-settings" role="tabpanel" aria-labelledby="t-settings" hidden></section>
   </main>
 
   <footer class="wrap site-footer">
-    <p>ProfitPal is a learning tool, not financial advice. Your numbers never leave your device.</p>
+    <p>ProfitPal is a learning tool, not financial advice.</p>
   </footer>
 
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-
   <script src="glossary.js"></script>
+  <script src="businesses.js"></script>
   <script src="storage.js"></script>
   <script src="calc.js"></script>
   <script src="app.js"></script>

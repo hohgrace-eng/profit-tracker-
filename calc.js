@@ -21,6 +21,14 @@
     { id: "other", label: "Other", kind: "fixed" }
   ];
 
+  // Lets a business type rename the categories (e.g. "Flowers & stems"). ids and kinds stay the same.
+  function setCategoryLabels(map) {
+    COST_CATEGORIES.forEach(function (c) {
+      if (!c.defaultLabel) c.defaultLabel = c.label;
+      c.label = (map && map[c.id]) || c.defaultLabel;
+    });
+  }
+
   function catInfo(id) {
     for (var i = 0; i < COST_CATEGORIES.length; i++) {
       if (COST_CATEGORIES[i].id === id) return COST_CATEGORIES[i];
@@ -224,97 +232,6 @@
     };
   }
 
-  /* ---------- Plain-English insights ---------- */
-
-  function insights(entries, settings) {
-    var cur = (settings && settings.currency) || "$";
-    var period = (settings && settings.period) || "week";
-    var pw = periodWord(period);
-    var list = validEntries(entries);
-    var out = [];
-
-    if (!list.length) {
-      return [{ kind: "tip", text: "Add your first sale and your first cost in the “Add numbers” tab and I'll start spotting patterns for you." }];
-    }
-
-    var k = kpis(list, period);
-    var groups = groupByPeriod(list, period);
-
-    // 1. Overall
-    if (k.revenue === 0) {
-      out.push({ kind: "warn", text: "You've logged costs but no sales yet. Remember to add what customers have paid you, otherwise profit will always look negative." });
-    } else if (k.profit > 0) {
-      out.push({ kind: "good", text: "So far you've earned " + fmtMoney(k.revenue, cur) + " and spent " + fmtMoney(k.costs, cur) + ", leaving a profit of " + fmtMoney(k.profit, cur) + "." });
-    } else if (k.profit < 0) {
-      out.push({ kind: "warn", text: "So far you've spent " + fmtMoney(-k.profit, cur) + " more than you've earned. That's common early on (equipment, first batches). The goal now is to reach break-even." });
-    } else {
-      out.push({ kind: "tip", text: "You're exactly at break-even: sales have covered every cost so far. Every sale from here is profit." });
-    }
-
-    // 2. Break-even
-    var be = k.breakEven;
-    if (be.known && be.possible) {
-      if (k.profit < 0 && be.shortfallToDate > 0) {
-        out.push({ kind: "tip", text: "You need roughly " + fmtMoney(be.shortfallToDate, cur) + " more in sales to earn back everything you've spent so far." });
-      }
-      if (be.neededPerPeriod > 0 && be.avgPerPeriod < be.neededPerPeriod) {
-        out.push({ kind: "warn", text: "In a typical " + pw + " your costs need about " + fmtMoney(be.neededPerPeriod, cur) + " of sales to be covered, but you're averaging " + fmtMoney(be.avgPerPeriod, cur) + "." });
-      } else if (be.neededPerPeriod > 0) {
-        out.push({ kind: "good", text: "Your average " + pw + " of " + fmtMoney(be.avgPerPeriod, cur) + " in sales is above the " + fmtMoney(be.neededPerPeriod, cur) + " you need to cover costs." });
-      }
-    } else if (be.known && !be.possible) {
-      out.push({ kind: "warn", text: "Making your items costs more than you sell them for. Selling more won't fix this; raise your prices or cut the cost of each item first." });
-    }
-
-    // 3. Biggest cost
-    var cats = costByCategory(list);
-    if (cats.length) {
-      var top = cats[0];
-      var tip = "";
-      if (top.id === "marketing") tip = " Check that your ads are actually bringing customers in.";
-      else if (top.id === "equipment") tip = " Equipment is usually a one-off, so it matters less the more you sell.";
-      else if (top.id === "fees") tip = " See if there's a cheaper option, or sell more each time to spread the fee.";
-      else if (top.kind === "variable") tip = " It grows with every sale, so cheaper suppliers or buying in bulk could help.";
-      out.push({ kind: "tip", text: "Your biggest cost is " + top.label.toLowerCase() + ", " + fmtPct(top.pct) + " of everything you've spent." + tip });
-    }
-
-    // 4. Trend
-    if (groups.length >= 2) {
-      var last = groups[groups.length - 1], prev = groups[groups.length - 2];
-      if (last.profit > prev.profit) {
-        out.push({ kind: "good", text: "Your latest " + pw + " made " + fmtMoney(last.profit, cur) + " profit, up from " + fmtMoney(prev.profit, cur) + " the " + pw + " before. Nice trend." });
-      } else if (last.profit < prev.profit) {
-        out.push({ kind: "warn", text: "Your latest " + pw + " made " + fmtMoney(last.profit, cur) + " profit, down from " + fmtMoney(prev.profit, cur) + " the " + pw + " before. Look at what changed (fewer sales, or a one-off cost?)." });
-      }
-    }
-
-    // 5. Cost of making each sale
-    if (k.revenue > 0) {
-      var cogsShare = k.cogs / k.revenue;
-      if (cogsShare > 0.6) {
-        out.push({ kind: "warn", text: "About " + Math.round(cogsShare * 100) + " cents of every " + cur + "1 you sell goes on ingredients and packaging. A small price rise or less waste could lift your profit a lot." });
-      } else if (k.margin !== null && k.margin >= 30) {
-        out.push({ kind: "good", text: "You keep about " + Math.round(k.margin) + " cents of every " + cur + "1 you sell. That's a healthy margin." });
-      } else if (k.margin !== null && k.margin >= 0 && k.margin < 10) {
-        out.push({ kind: "warn", text: "Your margin is thin: you keep only about " + Math.round(k.margin) + " cents of every " + cur + "1 you sell, so small surprises can push you into a loss." });
-      }
-    }
-
-    // 6. Marketing nudge (ties into the promo planner)
-    var hasMarketing = cats.some(function (c) { return c.id === "marketing"; });
-    if (!hasMarketing && groups.length >= 3) {
-      out.push({ kind: "tip", text: "You haven't spent anything on marketing yet. Free things like social posts and word of mouth count too. Try the Promo planner to see what a deal could cost you." });
-    }
-
-    // 7. Best period
-    if (groups.length >= 3 && k.best) {
-      var bestWhen = period === "week" ? "the week of " + k.best.label.replace("Wk of ", "") : k.best.label;
-      out.push({ kind: "tip", text: "Your best " + pw + " was " + bestWhen + ", with " + fmtMoney(k.best.profit, cur) + " profit. What was different that time?" });
-    }
-
-    return out;
-  }
-
   /* ---------- Prefill suggestions for the promo planner ---------- */
 
   // Needs revenue entries to have a quantity ("items sold") to work out prices.
@@ -335,7 +252,7 @@
     var coverage = revAll > 0 ? revWithQty / revAll : 0;
     return {
       price: round2(revWithQty / qty),
-      unitCost: coverage >= 0.8 ? round2(variable / qty) : null,
+      unitCost: coverage >= 0.8 && variable > 0 ? round2(variable / qty) : null,
       baseline: Math.max(1, Math.round(qty / n))
     };
   }
@@ -400,8 +317,16 @@
       headline: o.headline,
       lines: o.lines || [],
       warnings: o.warnings || [],
-      detail: o.detail || {}
+      detail: o.detail || {},
+      // Straight line for the live chart: profit change vs. doing nothing = intercept + slope * extraSales
+      line: o.line || null
     };
+  }
+
+  // Extra sales at which a promo line crosses zero (null if it never does).
+  function breakEvenX(line) {
+    if (!line || !(line.slope > 0)) return null;
+    return Math.max(0, -line.intercept / line.slope);
   }
 
   // Percentage or dollar discount, and the shared maths for any "cheaper price".
@@ -433,7 +358,8 @@
     return buildResult({
       type: type, label: label, b: b, feasible: feasible, baseline: b.baseline,
       baseProfit: m, promoProfit: m2, neededSales: needed, headline: headline,
-      lines: lines, warnings: warnings, detail: { newPrice: newPrice }
+      lines: lines, warnings: warnings, detail: { newPrice: newPrice },
+      line: { slope: m2, intercept: b.baseline * (m2 - m) - setup }
     });
   }
 
@@ -488,7 +414,8 @@
     return buildResult({
       type: "bogo", label: label, b: b, feasible: feasible, baseline: b.baseline,
       baseProfit: baseProfit, promoProfit: promoProfit, neededSales: needed,
-      headline: headline, lines: lines, warnings: warnings, detail: { buy: X, free: Y }
+      headline: headline, lines: lines, warnings: warnings, detail: { buy: X, free: Y },
+      line: { slope: promoProfit, intercept: b.baseline * (promoProfit - baseProfit) - setup }
     });
   }
 
@@ -537,7 +464,8 @@
       type: "bundle", label: label, b: b, feasible: feasible, baseline: b.baseline,
       baseProfit: m, promoProfit: promoProfit, neededSales: needed,
       headline: headline, lines: lines, warnings: warnings,
-      detail: { saving: saving, normalTotal: normalTotal }
+      detail: { saving: saving, normalTotal: normalTotal },
+      line: { slope: promoProfit, intercept: b.baseline * (promoProfit - m) - setup }
     });
   }
 
@@ -585,6 +513,7 @@
     res.growthPct = growth;
     res.rankScore = feasible ? (growth === null ? requiredConv : growth) : Infinity;
     res.risk = riskFromGrowth(growth, feasible);
+    res.line = { slope: repeat * m, intercept: -total };
     return res;
   }
 
@@ -626,7 +555,8 @@
       type: "stamp", label: label, b: b, feasible: feasible, baseline: b.baseline,
       baseProfit: m, promoProfit: feasible ? m2 : m2, neededSales: needed,
       headline: headline, lines: lines, warnings: warnings,
-      detail: { upliftPct: uplift, members: members }
+      detail: { upliftPct: uplift, members: members },
+      line: { slope: m2, intercept: members * (m2 - m) - setup }
     });
   }
 
@@ -670,7 +600,7 @@
     num: num, fmtMoney: fmtMoney, fmtPct: fmtPct, plural: plural, periodWord: periodWord,
     validDate: validDate, addDays: addDays, periodStart: periodStart, nextPeriod: nextPeriod, periodLabel: periodLabel,
     summarise: summarise, groupByPeriod: groupByPeriod, costByCategory: costByCategory,
-    breakEvenInfo: breakEvenInfo, kpis: kpis, insights: insights,
+    breakEvenInfo: breakEvenInfo, kpis: kpis, setCategoryLabels: setCategoryLabels, breakEvenX: breakEvenX,
     suggestFromTracker: suggestFromTracker, calcPromo: calcPromo, compare: compare
   };
 

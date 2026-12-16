@@ -12,7 +12,7 @@
   function emptyData() {
     return {
       version: DATA_VERSION,
-      settings: { businessName: "", currency: "$", period: "week" },
+      settings: { businessName: "", businessType: "", stage: "launch", currency: "$", period: "week" },
       // {id, date:"YYYY-MM-DD", type:"revenue"|"cost", category, amount, qty (optional), note}
       entries: [],
       // Promo planner state: {basics:{price,cost,baseline}, slots:[{type, params}]}. null until first used.

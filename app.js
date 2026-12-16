@@ -1,10 +1,9 @@
 /* app.js
- * Builds the screens and wires up the buttons. The maths is in calc.js,
- * saving is in storage.js, and the plain-English definitions are in glossary.js.
+ * Builds the screens and wires up the buttons. The maths is in calc.js, saving is in storage.js,
+ * business types are in businesses.js, and the glossary words are in glossary.js.
  *
- * Each tab has its own render function (renderAdd, renderResults, renderPromo,
- * renderLearn, renderSettings). To add a new tab: add a button + <section> in
- * index.html, add its name to TABS below, and write a renderXxx function.
+ * Each tab has its own render function (renderBusiness, renderPromo, renderLearn, renderSettings).
+ * To add a new tab: add a button + <section> in index.html, add its name to TABS below, write a renderXxx function.
  */
 (function () {
   "use strict";
@@ -12,19 +11,24 @@
   var C = window.PPCalc;
   var S = window.PPStorage;
   var G = window.PPGlossary.GLOSSARY;
+  var B = window.PPBusinesses;
 
   var data = S.load();
-  var TABS = ["add", "results", "promo", "learn", "settings"];
+  var TABS = ["business", "promo", "learn", "settings"];
   var ui = {
-    tab: "add",
+    tab: "business",
+    picking: false,         // showing the "what business?" screen even though one is chosen
     entryType: "revenue",   // "revenue" | "cost"
     draft: null,            // what's typed in the add form
-    showAll: false,         // show every entry, or just the latest few
+    showAll: false,
     chartMode: "period",    // "period" | "running"
-    glossFilter: ""
+    glossFilter: "",
+    pendingDelete: null
   };
-  var resultEls = [];       // result boxes in the promo planner
-  var compareBox = null;
+  var sideEl = null;        // the sticky right-hand panel of the current tab
+  var promoSide = null;
+  var recBox = null;        // the "best promos for you" card
+  var deleteTimer = null;
 
   /* ============================================================
      Tiny helpers
@@ -40,7 +44,7 @@
   }
 
   // h("div", {class: "card", onclick: fn}, child1, child2) builds an element.
-  // User-typed text always goes in as text (never HTML), so it can't inject anything.
+  // Typed text always goes in as text (never HTML), so it can't inject anything.
   function h(tag, props) {
     var node = document.createElement(tag);
     var value;
@@ -71,6 +75,7 @@
   function money(n) { return C.fmtMoney(n, cur()); }
   function period() { var p = data.settings.period; return p === "day" || p === "month" ? p : "week"; }
   function pw() { return C.periodWord(period()); }
+  function biz() { return B.get(data.settings.businessType); }
 
   function pad(n) { return n < 10 ? "0" + n : String(n); }
   function todayStr() {
@@ -79,115 +84,83 @@
   }
   function shortDate(dateStr) {
     var label = C.periodLabel(dateStr, "day");
-    var y = dateStr.slice(0, 4);
-    return y === String(new Date().getFullYear()) ? label : label + " " + y;
+    return dateStr.slice(0, 4) === String(new Date().getFullYear()) ? label : label + " " + dateStr.slice(0, 4);
   }
   function focusId(id) { var n = document.getElementById(id); if (n) n.focus(); }
+  function fill(v) { return v === null || v === undefined ? "" : String(v); }
 
   function persist() {
-    if (!S.save(data) && !persist.warned) {
-      persist.warned = true;
-      toast("Couldn't save in this browser (private mode or blocked storage?). Download a backup from Settings so you don't lose your numbers.");
+    if (!S.save(data)) {
+      qs("#biz-name").textContent = "⚠ Can't save in this browser. Download a backup in Settings.";
     }
   }
 
-  /* ============================================================
-     (?) tooltips – any glossary term can be explained anywhere
-     ============================================================ */
-
-  function term(key, label) {
-    var g = G[key];
-    if (!g) return label || key;
-    return h("span", { class: "term" },
-      label || g.name,
-      h("button", { type: "button", class: "tip", "data-term": key, "aria-label": "What does " + g.name + " mean?" }, "?"));
+  function applyBusiness() {
+    var b = biz();
+    C.setCategoryLabels(b ? b.categories : null);
   }
-
-  var tipEl = h("div", { class: "tooltip", role: "tooltip", id: "tooltip", hidden: true });
-  var tipOwner = null, tipPinned = false;
-
-  function showTip(btn) {
-    var g = G[btn.getAttribute("data-term")];
-    if (!g) return;
-    clear(tipEl);
-    tipEl.appendChild(h("strong", { text: g.name }));
-    tipEl.appendChild(h("p", { class: "tt-short", text: g.short }));
-    tipEl.appendChild(h("p", { text: g.long }));
-    tipEl.hidden = false;
-    tipOwner = btn;
-    btn.setAttribute("aria-describedby", "tooltip");
-    var r = btn.getBoundingClientRect();
-    var vw = document.documentElement.clientWidth, vh = window.innerHeight || 700;
-    var tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
-    var left = Math.min(Math.max(8, r.left + r.width / 2 - tw / 2), Math.max(8, vw - tw - 8));
-    var top = r.bottom + 8;
-    if (top + th > vh - 8) top = Math.max(8, r.top - th - 8);
-    tipEl.style.left = left + "px";
-    tipEl.style.top = top + "px";
-  }
-  function hideTip() {
-    tipEl.hidden = true;
-    if (tipOwner) tipOwner.removeAttribute("aria-describedby");
-    tipOwner = null; tipPinned = false;
-  }
-
-  document.addEventListener("click", function (e) {
-    var b = e.target.closest ? e.target.closest(".tip") : null;
-    if (b) {
-      e.preventDefault();
-      if (tipOwner === b && tipPinned) hideTip(); else { showTip(b); tipPinned = true; }
-      return;
-    }
-    if (!tipEl.hidden && !(e.target.closest && e.target.closest("#tooltip"))) hideTip();
-  });
-  document.addEventListener("mouseover", function (e) {
-    var b = e.target.closest ? e.target.closest(".tip") : null;
-    if (b && !tipPinned) showTip(b);
-  });
-  document.addEventListener("mouseout", function (e) {
-    var b = e.target.closest ? e.target.closest(".tip") : null;
-    if (b && !tipPinned) hideTip();
-  });
-  document.addEventListener("focusin", function (e) {
-    var b = e.target.closest ? e.target.closest(".tip") : null;
-    if (b && !tipPinned) showTip(b);
-  });
-  document.addEventListener("focusout", function (e) {
-    var b = e.target.closest ? e.target.closest(".tip") : null;
-    if (b && !tipPinned) hideTip();
-  });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideTip(); });
-  window.addEventListener("scroll", function () { if (!tipEl.hidden) hideTip(); }, { passive: true });
 
   /* ============================================================
-     Toast (small message at the bottom, with optional Undo)
+     Choosing a business type
      ============================================================ */
 
-  var toastTimer = null;
-  function toast(msg, actionLabel, action) {
-    var t = qs("#toast");
-    clear(t);
-    t.appendChild(h("span", { text: msg }));
-    if (actionLabel) {
-      t.appendChild(h("button", { type: "button", class: "toast-btn", text: actionLabel, onclick: function () { hideToast(); action(); } }));
-    }
-    t.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(hideToast, 7000);
+  function chooseBusiness(id, name) {
+    data.settings.businessType = id;
+    if (typeof name === "string" && name.trim()) data.settings.businessName = name.trim();
+    data.promo = null; // promo planner restarts with this business's starting numbers and ideas
+    ui.picking = false;
+    applyBusiness();
+    persist();
+    route("business");
   }
-  function hideToast() { qs("#toast").hidden = true; }
+
+  function renderPicker() {
+    var root = clear(qs("#picker"));
+    var nameIn = h("input", { id: "pk-name", type: "text", maxlength: "40", placeholder: "Business name (optional)", "aria-label": "Business name (optional)", value: data.settings.businessName || "" });
+    root.appendChild(h("div", { class: "picker" },
+      h("h2", { text: "What business are you starting?" }),
+      h("div", { class: "picker-foot", style: "margin:0 0 18px" }, nameIn),
+      h("div", { class: "biz-grid" }, B.LIST.map(function (b) {
+        return h("button", { type: "button", class: "biz-card", "data-biz": b.id, onclick: function () { chooseBusiness(b.id, nameIn.value); } },
+          h("span", { class: "biz-emoji", "aria-hidden": "true", text: b.emoji }),
+          h("span", { class: "biz-label", text: b.label }));
+      })),
+      h("div", { class: "picker-foot" },
+        biz() ? h("button", { type: "button", class: "btn btn-secondary", text: "Back", onclick: function () { ui.picking = false; route(); } }) : null,
+        h("button", { type: "button", class: "btn btn-secondary", text: "Try it with example data", onclick: loadExample }))));
+  }
+
+  function loadExample() {
+    if (!biz()) data.settings.businessType = "food";
+    applyBusiness();
+    data.entries = data.entries.concat(S.exampleEntries(todayStr()));
+    data.promo = null;
+    ui.picking = false;
+    persist();
+    route("business");
+  }
 
   /* ============================================================
-     Tabs
+     Routing and tabs
      ============================================================ */
+
+  function route(tab) {
+    var has = !!biz() && !ui.picking;
+    qs("#picker").hidden = has;
+    qs("#tabs").hidden = !has;
+    qs("#biz-chip").hidden = !biz();
+    TABS.forEach(function (t) { qs("#tab-" + t).hidden = true; });
+    updateHeader();
+    if (!has) { renderPicker(); return; }
+    showTab(tab || ui.tab);
+  }
 
   function showTab(name, fromClick) {
-    if (TABS.indexOf(name) < 0) name = "add";
-    hideTip();
+    if (TABS.indexOf(name) < 0) name = "business";
     ui.tab = name;
     TABS.forEach(function (t) {
-      var panel = qs("#tab-" + t), btn = qs("#t-" + t);
-      panel.hidden = t !== name;
+      qs("#tab-" + t).hidden = t !== name;
+      var btn = qs("#t-" + t);
       btn.setAttribute("aria-selected", String(t === name));
       btn.setAttribute("tabindex", t === name ? "0" : "-1");
     });
@@ -197,343 +170,21 @@
   }
 
   function render(name) {
-    if (name === "add") renderAdd();
-    else if (name === "results") renderResults();
+    if (name === "business") renderBusiness();
     else if (name === "promo") renderPromo();
     else if (name === "learn") renderLearn();
     else if (name === "settings") renderSettings();
   }
 
   function updateHeader() {
-    var name = (data.settings.businessName || "").trim();
-    qs("#biz-name").textContent = name || "Track your profit. Test your promos.";
+    qs("#biz-name").textContent = (data.settings.businessName || "").trim();
+    var b = biz(), chip = qs("#biz-chip");
+    if (b) chip.textContent = b.emoji + " " + b.label + " ▾";
   }
 
   /* ============================================================
-     TAB 1: Add numbers
+     Charts (plain SVG, no libraries)
      ============================================================ */
-
-  function draft() {
-    if (!ui.draft) ui.draft = { date: todayStr(), amount: "", category: "materials", qty: "", note: "" };
-    return ui.draft;
-  }
-
-  function renderAdd() {
-    var root = clear(qs("#tab-add"));
-    if (!data.welcomed) root.appendChild(welcomeCard());
-    root.appendChild(entryCard());
-    root.appendChild(recentCard());
-  }
-
-  function welcomeCard() {
-    return h("div", { class: "card welcome" },
-      h("h2", { text: "Welcome to ProfitPal 👋" }),
-      h("p", { text: "A simple way to see whether your student business is really making money, and to test a promotion before you spend a cent on it. No business experience needed." }),
-      h("ol", { class: "steps" },
-        h("li", null, h("span", null, h("strong", { text: "Add numbers. " }), "Each time you make a sale or spend money, jot it down here.")),
-        h("li", null, h("span", null, h("strong", { text: "See your results. " }), "Check your profit, a simple chart and plain-English tips.")),
-        h("li", null, h("span", null, h("strong", { text: "Plan a promo. " }), "Find out how many extra customers a discount needs before it pays off."))),
-      h("div", { class: "btn-row" },
-        h("button", { type: "button", class: "btn", text: "Start with my own numbers", onclick: startFresh }),
-        h("button", { type: "button", class: "btn btn-secondary", text: "Explore with example data", onclick: loadExample })));
-  }
-
-  function startFresh() {
-    data.welcomed = true; persist(); renderAdd(); focusId("f-amount");
-  }
-
-  function loadExample() {
-    data.entries = data.entries.concat(S.exampleEntries(todayStr()));
-    data.welcomed = true;
-    persist();
-    showTab("results", true);
-    toast("Example loaded: a pretend cupcake stall. You can delete it any time in Settings.");
-  }
-
-  function setEntryType(type) {
-    ui.entryType = type;
-    renderAdd();
-    focusId("seg-" + type);
-  }
-
-  function entryCard() {
-    var d = draft();
-    var isRev = ui.entryType === "revenue";
-    var errorEl = h("p", { class: "error", id: "form-error", role: "alert" });
-
-    var seg = h("div", { class: "seg seg-wide", role: "group", "aria-label": "What are you adding?" },
-      h("button", { type: "button", id: "seg-revenue", "aria-pressed": String(isRev), text: "💵 I made a sale", onclick: function () { setEntryType("revenue"); } }),
-      h("button", { type: "button", id: "seg-cost", "aria-pressed": String(!isRev), text: "🧾 I spent money", onclick: function () { setEntryType("cost"); } }));
-
-    var dateIn = h("input", { id: "f-date", type: "date", value: d.date, oninput: function (e) { d.date = e.target.value; } });
-    var amountIn = h("input", {
-      id: "f-amount", type: "number", inputmode: "decimal", min: "0", step: "any",
-      placeholder: isRev ? "e.g. 45" : "e.g. 12.50", value: d.amount,
-      oninput: function (e) { d.amount = e.target.value; }
-    });
-
-    var extra;
-    if (isRev) {
-      extra = h("div", { class: "field" },
-        h("label", { for: "f-qty" }, "How many items did you sell? ", h("span", { class: "opt", text: "(optional)" })),
-        h("input", { id: "f-qty", type: "number", inputmode: "numeric", min: "0", step: "1", placeholder: "e.g. 15", value: d.qty, oninput: function (e) { d.qty = e.target.value; } }),
-        h("p", { class: "hintline", text: "Fill this in and the Promo planner can work out your price and normal sales for you." }));
-    } else {
-      var catHint = h("p", { class: "hintline", id: "cat-hint" });
-      var catSel = h("select", {
-        id: "f-cat", value: d.category,
-        onchange: function (e) { d.category = e.target.value; updateCatHint(catHint, d.category); }
-      }, C.COST_CATEGORIES.map(function (c) { return h("option", { value: c.id, text: c.label }); }));
-      updateCatHint(catHint, d.category);
-      extra = h("div", { class: "field" },
-        h("label", { for: "f-cat" }, "What was it for?"), catSel, catHint);
-    }
-
-    var noteIn = h("input", { id: "f-note", type: "text", maxlength: "120", placeholder: isRev ? "e.g. Saturday market stall" : "e.g. Flour and sugar", value: d.note, oninput: function (e) { d.note = e.target.value; } });
-
-    var form = h("form", { novalidate: true, onsubmit: submitEntry },
-      h("div", { class: "grid grid-2" },
-        h("div", { class: "field" },
-          h("label", { for: "f-date" }, "Date"), dateIn),
-        h("div", { class: "field" },
-          h("label", { for: "f-amount" }, isRev ? term("revenue", "How much did customers pay?") : term("cost", "How much did you spend?")),
-          h("div", { class: "input-group" }, h("span", { class: "affix pre", text: cur() }), amountIn))),
-      extra,
-      h("div", { class: "field" },
-        h("label", { for: "f-note" }, "Note ", h("span", { class: "opt", text: "(optional)" })), noteIn),
-      errorEl,
-      h("button", { type: "submit", class: "btn", text: isRev ? "Add this sale" : "Add this cost" }));
-
-    return h("div", { class: "card" },
-      h("div", { class: "card-head" }, h("h2", { text: "Add a number" })),
-      seg, h("div", { style: "height:14px" }), form);
-  }
-
-  function updateCatHint(node, categoryId) {
-    clear(node);
-    var info = C.catInfo(categoryId);
-    if (info.kind === "variable") {
-      append(node, [term("variablecost", "Variable cost"), " (part of ", term("cogs", "COGS"), "): it grows with every item you sell."]);
-    } else {
-      append(node, [term("fixedcost", "Fixed cost"), ": you pay it no matter how much you sell."]);
-    }
-  }
-
-  function submitEntry(ev) {
-    ev.preventDefault();
-    var d = draft(), isRev = ui.entryType === "revenue";
-    var errorEl = qs("#form-error");
-    var amount = parseFloat(d.amount);
-    var err = null, focusTarget = null;
-
-    if (!C.validDate(d.date)) { err = "Pick the date this happened."; focusTarget = "f-date"; }
-    else if (!isFinite(amount) || amount <= 0) { err = "Enter an amount bigger than 0."; focusTarget = "f-amount"; }
-    else if (isRev && d.qty !== "" && !(parseFloat(d.qty) > 0)) { err = "“Items sold” should be a number above 0, or leave it blank."; focusTarget = "f-qty"; }
-
-    if (err) { errorEl.textContent = err; focusId(focusTarget); return; }
-
-    var entry = {
-      id: S.newId(), date: d.date, type: ui.entryType,
-      category: isRev ? "sales" : d.category,
-      amount: Math.round(amount * 100) / 100,
-      note: (d.note || "").trim().slice(0, 120)
-    };
-    if (isRev && d.qty !== "") entry.qty = Math.max(1, Math.round(parseFloat(d.qty)));
-    data.entries.push(entry);
-    persist();
-
-    d.amount = ""; d.qty = ""; d.note = "";
-    renderAdd();
-    focusId("f-amount");
-    toast((isRev ? "Sale added: " : "Cost added: ") + money(entry.amount) + ". Nice work keeping track!");
-  }
-
-  function sortedEntries() {
-    return data.entries
-      .map(function (e, i) { return { e: e, i: i }; })
-      .sort(function (a, b) {
-        if (a.e.date !== b.e.date) return a.e.date < b.e.date ? 1 : -1;
-        return b.i - a.i;
-      })
-      .map(function (x) { return x.e; });
-  }
-
-  function recentCard() {
-    var list = sortedEntries();
-    var LIMIT = 8;
-    var shown = ui.showAll ? list : list.slice(0, LIMIT);
-    var card = h("div", { class: "card" },
-      h("div", { class: "card-head" },
-        h("h2", { text: list.length > LIMIT && !ui.showAll ? "Latest entries" : "Your entries" }),
-        list.length ? h("span", { class: "muted small", text: list.length + (list.length === 1 ? " entry" : " entries") }) : null));
-    if (!list.length) {
-      card.appendChild(h("p", { class: "muted", text: "Nothing here yet. Add your first sale or cost above and it will show up here." }));
-      return card;
-    }
-    card.appendChild(h("ul", { class: "entries" }, shown.map(entryRow)));
-    if (list.length > LIMIT) {
-      card.appendChild(h("div", { class: "btn-row" },
-        h("button", { type: "button", class: "btn btn-secondary btn-small", text: ui.showAll ? "Show fewer" : "Show all " + list.length, onclick: function () { ui.showAll = !ui.showAll; renderAdd(); } })));
-    }
-    return card;
-  }
-
-  function entryRow(e) {
-    var isRev = e.type === "revenue";
-    var title = isRev ? "Sales" + (e.qty ? " · " + e.qty + (e.qty === 1 ? " item" : " items") : "") : C.catInfo(e.category).label;
-    var sub = shortDate(e.date) + (e.note ? " · " + e.note : "");
-    return h("li", { class: "entry" },
-      h("span", { class: "pill " + (isRev ? "pill-revenue" : "pill-cost"), text: isRev ? "Sale" : "Cost" }),
-      h("div", { class: "entry-main" },
-        h("div", { class: "entry-title", text: title }),
-        h("div", { class: "entry-sub", text: sub })),
-      h("div", { class: "entry-amt " + (isRev ? "pos" : "neg"), text: (isRev ? "+" : "−") + money(C.num(e.amount)) }),
-      h("button", { type: "button", class: "icon-btn", "aria-label": "Delete this entry", title: "Delete", text: "✕", onclick: function () { deleteEntry(e.id); } }));
-  }
-
-  function deleteEntry(id) {
-    var idx = -1;
-    data.entries.forEach(function (e, i) { if (e.id === id) idx = i; });
-    if (idx < 0) return;
-    var removed = data.entries.splice(idx, 1)[0];
-    persist();
-    render(ui.tab);
-    toast("Entry deleted.", "Undo", function () {
-      data.entries.splice(Math.min(idx, data.entries.length), 0, removed);
-      persist();
-      render(ui.tab);
-    });
-  }
-
-  /* ============================================================
-     TAB 2: My results
-     ============================================================ */
-
-  function setPeriod(p) {
-    if (p === data.settings.period) return;
-    data.settings.period = p;
-    var resetPromo = false;
-    if (data.promo) {
-      var sug = C.suggestFromTracker(data.entries, p);
-      resetPromo = String(data.promo.basics.baseline || "") !== "";
-      data.promo.basics.baseline = sug.baseline === null ? "" : String(sug.baseline);
-    }
-    persist();
-    render(ui.tab);
-    if (resetPromo) toast("Heads up: “normal sales” in the Promo planner was updated for the new time period.");
-  }
-
-  function periodSeg() {
-    var opts = [["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"]];
-    return h("div", { class: "seg", role: "group", "aria-label": "Group my results by" },
-      opts.map(function (o) {
-        return h("button", { type: "button", "aria-pressed": String(period() === o[0]), text: o[1], onclick: function () { setPeriod(o[0]); } });
-      }));
-  }
-
-  function kpi(label, value, sub, valueClass) {
-    return h("div", { class: "kpi" },
-      h("div", { class: "kpi-label" }, label),
-      h("div", { class: "kpi-value " + (valueClass || "") }, value),
-      sub ? h("div", { class: "kpi-sub" }, sub) : null);
-  }
-
-  function renderResults() {
-    var root = clear(qs("#tab-results"));
-    root.appendChild(h("h2", { class: "page-title", text: "How is my business doing?" }));
-
-    if (!data.entries.length) {
-      root.appendChild(h("div", { class: "card" },
-        h("p", { text: "Once you add a few sales and costs, your profit, chart and tips will appear here." }),
-        h("div", { class: "btn-row" },
-          h("button", { type: "button", class: "btn", text: "Add my first numbers", onclick: function () { showTab("add", true); } }),
-          h("button", { type: "button", class: "btn btn-secondary", text: "See an example", onclick: loadExample }))));
-      return;
-    }
-
-    var k = C.kpis(data.entries, period());
-    var groups = C.groupByPeriod(data.entries, period());
-    var word = pw();
-
-    root.appendChild(h("div", { class: "card" },
-      h("div", { class: "card-head" }, h("span", { class: "label", text: "Show my results by:" }), periodSeg())));
-
-    // Headline numbers
-    var marginText = k.margin === null ? "–" : C.fmtPct(k.margin);
-    var marginSub = k.margin === null ? "Add a sale to see this"
-      : k.margin >= 0 ? "You keep about " + Math.round(k.margin) + " cents of every " + cur() + "1 you sell"
-      : "You're spending more than you earn";
-    root.appendChild(h("div", { class: "grid grid-4", style: "margin-bottom:16px" },
-      kpi(term("profit", "Profit so far"), money(k.profit), "Sales " + money(k.revenue) + " − costs " + money(k.costs), k.profit >= 0 ? "pos-text" : "neg-text"),
-      kpi(term("margin", "Profit margin"), marginText, marginSub, k.margin !== null && k.margin < 0 ? "neg-text" : ""),
-      kpi("Average profit per " + word, money(k.avgProfit), "over " + k.periods + " " + C.plural(k.periods, word), k.avgProfit >= 0 ? "pos-text" : "neg-text"),
-      kpi("Best " + word, k.best ? money(k.best.profit) : "–", k.best ? k.best.label : "", k.best && k.best.profit < 0 ? "neg-text" : "")));
-
-    root.appendChild(breakEvenCard(k, word));
-    root.appendChild(chartCard(groups, word));
-    root.appendChild(insightsCard());
-    root.appendChild(costsCard());
-  }
-
-  function breakEvenCard(k, word) {
-    var card = h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", null, term("breakeven", "Break-even"))));
-    if (k.costs <= 0) {
-      card.appendChild(h("p", { class: "muted", text: "Add some costs and sales to see how close you are to earning everything back." }));
-      return card;
-    }
-    var recovered = Math.min(100, (k.revenue / k.costs) * 100);
-    var done = k.profit >= 0;
-    card.appendChild(h("p", { text: done
-      ? "You've earned back all of your costs so far. 🎉 Every extra sale is now profit."
-      : "You've earned back " + Math.floor(recovered) + "% of everything you've spent." }));
-    card.appendChild(h("div", { class: "progress" + (done ? " done" : ""), role: "img", "aria-label": Math.floor(recovered) + " percent of costs earned back" },
-      h("div", { style: "width:" + recovered + "%" })));
-    var be = k.breakEven;
-    if (be.known && be.possible) {
-      if (!done && be.shortfallToDate > 0) {
-        card.appendChild(h("p", { class: "small", text: "About " + money(be.shortfallToDate) + " more in sales would get you to break-even." }));
-      }
-      if (be.neededPerPeriod > 0) {
-        card.appendChild(h("p", { class: "small muted", text: "In a typical " + word + ", your costs need about " + money(be.neededPerPeriod) + " of sales to be covered. You're averaging " + money(be.avgPerPeriod) + "." }));
-      }
-    } else if (be.known && !be.possible) {
-      card.appendChild(h("p", { class: "small", text: "Right now making your items costs more than you sell them for, so selling more won't reach break-even. Check your prices." }));
-    }
-    return card;
-  }
-
-  function insightsCard() {
-    var list = C.insights(data.entries, { currency: cur(), period: period() });
-    var icons = { good: "✅", warn: "⚠️", tip: "💡" };
-    return h("div", { class: "card" },
-      h("div", { class: "card-head" }, h("h2", { text: "What your numbers are saying" })),
-      h("ul", { class: "insights" }, list.map(function (i) {
-        return h("li", { class: "insight insight-" + i.kind },
-          h("span", { class: "insight-icon", "aria-hidden": "true", text: icons[i.kind] || "💡" }),
-          h("p", { text: i.text }));
-      })));
-  }
-
-  function costsCard() {
-    var cats = C.costByCategory(data.entries);
-    var card = h("div", { class: "card" }, h("div", { class: "card-head" }, h("h2", { text: "Where your money goes" })));
-    if (!cats.length) {
-      card.appendChild(h("p", { class: "muted", text: "No costs added yet." }));
-      return card;
-    }
-    card.appendChild(h("div", { class: "bars" }, cats.map(function (c) {
-      return h("div", null,
-        h("div", { class: "bar-row-top" },
-          h("span", null, c.label, c.kind === "variable" ? h("span", { class: "muted small", text: "  · COGS" }) : null),
-          h("strong", { text: money(c.amount) + " · " + C.fmtPct(c.pct) })),
-        h("div", { class: "bar-track" }, h("div", { class: "bar-fill " + c.kind, style: "width:" + Math.max(2, c.pct) + "%" })));
-    })));
-    card.appendChild(h("p", { class: "hintline", style: "margin-top:12px" },
-      "Orange costs grow with every sale (", term("cogs", "COGS"), "). Teal costs are ", term("fixedcost", "fixed"), "."));
-    return card;
-  }
-
-  /* ---------- Chart (plain SVG, no libraries) ---------- */
 
   function niceTicks(min, max, count) {
     var span = max - min || 1;
@@ -548,13 +199,12 @@
     return { ticks: ticks, lo: lo, hi: hi };
   }
 
-  function axisMoney(v) {
-    var abs = Math.abs(v);
-    if (abs >= 1000) {
-      var k = (abs / 1000).toFixed(abs >= 10000 ? 0 : 1).replace(/\.0$/, "");
-      return (v < 0 ? "-" : "") + cur() + k + "k";
-    }
-    return money(v);
+  function axisMoney(v, signed) {
+    var abs = Math.abs(v), body;
+    if (abs >= 1000) body = cur() + (abs / 1000).toFixed(abs >= 10000 ? 0 : 1).replace(/\.0$/, "") + "k";
+    else body = money(abs);
+    if (v < 0) return "-" + body;
+    return signed && v > 0 ? "+" + body : body;
   }
 
   function shortLabel(g, p) {
@@ -563,32 +213,40 @@
     return g.label;
   }
 
-  function buildChart(groups, mode) {
+  function emptyChart(message) {
+    var svg = sv("svg", { viewBox: "0 0 640 340", role: "img", "aria-label": message });
+    [60, 130, 200, 270].forEach(function (y) { svg.appendChild(sv("line", { x1: 20, x2: 620, y1: y, y2: y, class: "grid-line" })); });
+    svg.appendChild(sv("text", { x: 320, y: 170, "text-anchor": "middle", class: "empty-text" }, message));
+    return svg;
+  }
+
+  // Profit per day/week/month. baseGroups (optional) = the same chart without the entry being typed, so typed values show as a dashed preview.
+  function buildChart(groups, mode, baseGroups) {
+    if (!groups.length) return emptyChart("Add a sale or cost to see your chart");
     var p = period();
     var shown = groups.slice(-12);
     var offset = groups.length - shown.length;
     var values;
     if (mode === "running") {
       var run = 0;
-      var all = groups.map(function (g) { run += g.profit; return run; });
-      values = all.slice(offset);
+      values = groups.map(function (g) { run += g.profit; return run; }).slice(offset);
     } else {
       values = shown.map(function (g) { return g.profit; });
     }
+    var baseMap = {};
+    (baseGroups || []).forEach(function (g) { baseMap[g.key] = g.profit; });
 
-    var W = 640, H = 280, L = 58, R = 14, T = 14, B = 38;
+    var W = 640, H = 340, L = 60, R = 14, T = 14, B_ = 40;
     var min = Math.min.apply(null, [0].concat(values)), max = Math.max.apply(null, [0].concat(values));
     if (max === min) max = min + 1;
     var nt = niceTicks(min, max, 4);
-    var plotW = W - L - R, plotH = H - T - B;
+    var plotW = W - L - R, plotH = H - T - B_;
     function y(v) { return T + ((nt.hi - v) / (nt.hi - nt.lo)) * plotH; }
     var n = values.length, slot = plotW / n;
     function cx(i) { return L + slot * i + slot / 2; }
 
-    var svg = sv("svg", { viewBox: "0 0 " + W + " " + H, role: "img" });
-    var latest = shown[shown.length - 1];
-    svg.setAttribute("aria-label", (mode === "running" ? "Line chart of your running total profit" : "Bar chart of profit") +
-      " for the last " + n + " " + C.plural(n, pw()) + ". Latest " + pw() + ": " + money(latest.profit) + " profit. The table below the chart lists every number.");
+    var svg = sv("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
+      "aria-label": (mode === "running" ? "Running total profit" : "Profit") + " for the last " + n + " " + C.plural(n, pw()) + ". Latest: " + money(shown[shown.length - 1].profit) + " profit." });
 
     nt.ticks.forEach(function (t) {
       svg.appendChild(sv("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t === 0 ? "zero-line" : "grid-line" }));
@@ -600,92 +258,339 @@
       svg.appendChild(sv("polygon", { class: "run-area", points: cx(0) + "," + y(0) + " " + pts.join(" ") + " " + cx(n - 1) + "," + y(0) }));
       svg.appendChild(sv("polyline", { class: "run-line", points: pts.join(" ") }));
       values.forEach(function (v, i) {
-        svg.appendChild(sv("circle", { class: "run-dot", cx: cx(i), cy: y(v), r: 4 }, sv("title", {}, shown[i].label + ": " + money(v) + " so far")));
+        svg.appendChild(sv("circle", { class: "run-dot", cx: cx(i), cy: y(v), r: 4 }, sv("title", {}, shown[i].label + ": " + money(v))));
       });
     } else {
       var barW = Math.min(46, slot * 0.62);
       values.forEach(function (v, i) {
         var top = Math.min(y(v), y(0)), hgt = Math.max(Math.abs(y(v) - y(0)), v === 0 ? 2 : 1);
-        svg.appendChild(sv("rect", { class: v >= 0 ? "bar-pos" : "bar-neg", x: cx(i) - barW / 2, y: top, width: barW, height: hgt, rx: 3 },
+        var isPreview = baseGroups && baseMap[shown[i].key] !== shown[i].profit;
+        svg.appendChild(sv("rect", { class: (v >= 0 ? "bar-pos" : "bar-neg") + (isPreview ? " bar-preview" : ""), x: cx(i) - barW / 2, y: top, width: barW, height: hgt, rx: 3 },
           sv("title", {}, shown[i].label + ": " + money(v) + " profit")));
       });
     }
-
     shown.forEach(function (g, i) {
-      svg.appendChild(sv("text", { x: cx(i), y: H - B + 18, "text-anchor": "middle", class: "axis-text" }, shortLabel(g, p)));
+      svg.appendChild(sv("text", { x: cx(i), y: H - B_ + 18, "text-anchor": "middle", class: "axis-text" }, shortLabel(g, p)));
     });
     return svg;
   }
 
-  function chartCard(groups, word) {
-    var mode = ui.chartMode;
-    var card = h("div", { class: "card" });
-    card.appendChild(h("div", { class: "card-head" },
-      h("h2", { text: "Profit over time" }),
-      h("div", { class: "seg", role: "group", "aria-label": "Chart type" },
-        h("button", { type: "button", "aria-pressed": String(mode === "period"), text: "Each " + word, onclick: function () { ui.chartMode = "period"; renderResults(); } }),
-        h("button", { type: "button", "aria-pressed": String(mode === "running"), text: "Running total", onclick: function () { ui.chartMode = "running"; renderResults(); } }))));
-
-    var caption = mode === "running"
-      ? "Your total profit added up over time. When the line is above the dashed zero line, you've earned back everything you've spent."
-      : "Green bars are " + word + "s where you made money, red bars are " + word + "s where you lost money.";
-    card.appendChild(h("figure", { class: "chart" }, buildChart(groups, mode), h("figcaption", { text: caption + (groups.length > 12 ? " Showing the latest 12." : "") })));
-
-    var rows = groups.slice(-60).reverse().map(function (g) {
-      return h("tr", null,
-        h("th", { scope: "row", text: g.label }),
-        h("td", { class: "num", text: money(g.revenue) }),
-        h("td", { class: "num", text: money(g.cost) }),
-        h("td", { class: "num " + (g.profit >= 0 ? "pos-text" : "neg-text"), text: money(g.profit) }));
+  // Promo chart: each promo is a line. X = extra sales you manage to win, Y = profit compared with not running the promo.
+  // Where a line crosses zero is the break-even point.
+  function buildPromoChart(results, normalSales) {
+    var W = 640, H = 340, L = 66, R = 18, T = 22, B_ = 54;
+    var items = [];
+    results.forEach(function (r, i) {
+      if (!r.error && r.line) items.push({ i: i, r: r, line: r.line, be: C.breakEvenX(r.line) });
     });
-    card.appendChild(h("details", null,
-      h("summary", { text: "See the numbers" }),
-      h("div", { class: "table-wrap" },
-        h("table", null,
-          h("thead", null, h("tr", null,
-            h("th", { text: C.periodWord(period()).charAt(0).toUpperCase() + C.periodWord(period()).slice(1) }),
-            h("th", { class: "num", text: "Sales" }), h("th", { class: "num", text: "Costs" }), h("th", { class: "num", text: "Profit" }))),
-          h("tbody", null, rows)))));
-    return card;
+    if (!items.length) return emptyChart("Fill in your numbers to see the graph");
+
+    var bes = items.filter(function (x) { return x.be !== null; }).map(function (x) { return x.be; });
+    // The x-axis always reaches at least your normal sales, so a bigger discount visibly pushes the break-even dot to the right.
+    var xmax = Math.max(5, normalSales > 0 ? normalSales : 10, bes.length ? Math.max.apply(null, bes) * 1.15 : 0);
+    var xt = niceTicks(0, xmax, 5);
+    xmax = xt.hi;
+
+    var ys = [0];
+    items.forEach(function (x) { ys.push(x.line.intercept, x.line.intercept + x.line.slope * xmax); });
+    var ymin = Math.min.apply(null, ys), ymax = Math.max.apply(null, ys);
+    if (ymax === ymin) ymax = ymin + 1;
+    var yt = niceTicks(ymin, ymax, 4);
+
+    var plotW = W - L - R, plotH = H - T - B_;
+    function X(v) { return L + (v / xmax) * plotW; }
+    function Y(v) { return T + ((yt.hi - v) / (yt.hi - yt.lo)) * plotH; }
+
+    var svg = sv("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
+      "aria-label": "Graph of profit compared with no promo, against extra " + biz().items + " sold per " + pw() + ". Each line crosses zero at that promo's break-even point." });
+
+    yt.ticks.forEach(function (t) {
+      svg.appendChild(sv("line", { x1: L, x2: W - R, y1: Y(t), y2: Y(t), class: t === 0 ? "zero-line" : "grid-line" }));
+      svg.appendChild(sv("text", { x: L - 8, y: Y(t) + 4, "text-anchor": "end", class: "axis-text" }, axisMoney(t, true)));
+    });
+    xt.ticks.forEach(function (t) {
+      svg.appendChild(sv("text", { x: X(t), y: H - B_ + 18, "text-anchor": "middle", class: "axis-text" }, String(Math.round(t))));
+    });
+    svg.appendChild(sv("text", { x: L + plotW / 2, y: H - 8, "text-anchor": "middle", class: "axis-title" }, "Extra " + biz().items + " sold per " + pw()));
+    svg.appendChild(sv("text", { x: 14, y: T + plotH / 2, "text-anchor": "middle", class: "axis-title", transform: "rotate(-90 14 " + (T + plotH / 2) + ")" }, "Profit vs. no promo"));
+
+    items.forEach(function (x) {
+      svg.appendChild(sv("line", { class: "pl c" + x.i + (x.be === null ? " never" : ""),
+        x1: X(0), y1: Y(x.line.intercept), x2: X(xmax), y2: Y(x.line.intercept + x.line.slope * xmax) }));
+    });
+    items.forEach(function (x) {
+      if (x.be === null || x.be <= 0) return;
+      svg.appendChild(sv("circle", { class: "pd c" + x.i, cx: X(x.be), cy: Y(0), r: 7 }));
+      svg.appendChild(sv("text", { class: "pd-label", x: X(x.be), y: Y(0) - 13, "text-anchor": "middle" }, String(Math.ceil(x.be - 1e-9))));
+    });
+    return svg;
+  }
+
+  function figure(svg) { return h("figure", { class: "chart" }, svg); }
+
+  /* ============================================================
+     TAB 1: My business  (inputs left, live chart right)
+     ============================================================ */
+
+  function draft() {
+    if (!ui.draft) ui.draft = { date: todayStr(), amount: "", category: "materials", qty: "" };
+    return ui.draft;
+  }
+
+  function previewEntry() {
+    var d = draft(), a = parseFloat(d.amount);
+    if (!C.validDate(d.date) || !isFinite(a) || a <= 0) return null;
+    var isRev = ui.entryType === "revenue";
+    return { date: d.date, type: ui.entryType, category: isRev ? "sales" : d.category, amount: a };
+  }
+
+  function renderBusiness() {
+    var root = clear(qs("#tab-business"));
+    var left = h("div", { class: "col" });
+    sideEl = h("aside", { class: "side", "aria-label": "Your profit" });
+    root.appendChild(h("div", { class: "layout" }, left, sideEl));
+    left.appendChild(entryCard());
+    var recent = h("div", { class: "card", id: "recent-card" });
+    left.appendChild(recent);
+    left.appendChild(h("div", { class: "card", id: "costs-card" }));
+    fillRecent(recent);
+    fillCosts(qs("#costs-card"));
+    renderSide();
+  }
+
+  function entryCard() {
+    var d = draft();
+    var isRev = ui.entryType === "revenue";
+    var b = biz();
+    var errorEl = h("p", { class: "error", id: "form-error", role: "alert" });
+
+    function typeBtn(type, id, label) {
+      return h("button", { type: "button", id: id, "aria-pressed": String(ui.entryType === type), text: label,
+        onclick: function () { ui.entryType = type; renderBusiness(); focusId(id); } });
+    }
+    var seg = h("div", { class: "seg seg-wide", role: "group", "aria-label": "What are you adding?" },
+      typeBtn("revenue", "seg-revenue", "💵 I made a sale"), typeBtn("cost", "seg-cost", "🧾 I spent money"));
+
+    function live(key) { return function (e) { d[key] = e.target.value; renderSide(); }; }
+
+    var dateIn = h("input", { id: "f-date", type: "date", value: d.date, oninput: live("date") });
+    var amountIn = h("input", { id: "f-amount", type: "number", inputmode: "decimal", min: "0", step: "any", placeholder: "0", value: d.amount, oninput: live("amount") });
+
+    var extra;
+    if (isRev) {
+      extra = h("div", { class: "field" },
+        h("label", { for: "f-qty" }, "How many " + b.items + "? ", h("span", { class: "opt", text: "(optional)" })),
+        h("input", { id: "f-qty", type: "number", inputmode: "numeric", min: "0", step: "1", placeholder: "0", value: d.qty, oninput: function (e) { d.qty = e.target.value; } }));
+    } else {
+      var catSel = h("select", { id: "f-cat", value: d.category, onchange: live("category") },
+        C.COST_CATEGORIES.map(function (c) { return h("option", { value: c.id, text: c.label }); }));
+      extra = h("div", { class: "field" }, h("label", { for: "f-cat", text: "What was it for?" }), catSel);
+    }
+
+    var form = h("form", { novalidate: true, onsubmit: submitEntry },
+      h("div", { class: "grid-2" },
+        h("div", { class: "field" }, h("label", { for: "f-date", text: "Date" }), dateIn),
+        h("div", { class: "field" },
+          h("label", { for: "f-amount", text: isRev ? "Money you received" : "Money you spent" }),
+          h("div", { class: "input-group" }, h("span", { class: "affix pre", text: cur() }), amountIn))),
+      extra,
+      errorEl,
+      h("button", { type: "submit", class: "btn", text: isRev ? "Add sale" : "Add cost" }));
+
+    return h("div", { class: "card" }, seg, h("div", { style: "height:14px" }), form);
+  }
+
+  function submitEntry(ev) {
+    ev.preventDefault();
+    var d = draft(), isRev = ui.entryType === "revenue";
+    var errorEl = qs("#form-error");
+    var amount = parseFloat(d.amount);
+    var err = null, target = null;
+    if (!C.validDate(d.date)) { err = "Pick a date."; target = "f-date"; }
+    else if (!isFinite(amount) || amount <= 0) { err = "Enter an amount above 0."; target = "f-amount"; }
+    else if (isRev && d.qty !== "" && !(parseFloat(d.qty) > 0)) { err = "Number sold should be above 0."; target = "f-qty"; }
+    if (err) { errorEl.textContent = err; focusId(target); return; }
+
+    var entry = { id: S.newId(), date: d.date, type: ui.entryType, category: isRev ? "sales" : d.category, amount: Math.round(amount * 100) / 100, note: "" };
+    if (isRev && d.qty !== "") entry.qty = Math.max(1, Math.round(parseFloat(d.qty)));
+    data.entries.push(entry);
+    persist();
+    d.amount = ""; d.qty = "";
+    renderBusiness();
+    focusId("f-amount");
+  }
+
+  function sortedEntries() {
+    return data.entries
+      .map(function (e, i) { return { e: e, i: i }; })
+      .sort(function (a, b) { return a.e.date !== b.e.date ? (a.e.date < b.e.date ? 1 : -1) : b.i - a.i; })
+      .map(function (x) { return x.e; });
+  }
+
+  function fillRecent(card) {
+    clear(card);
+    var list = sortedEntries();
+    var LIMIT = 8;
+    var shown = ui.showAll ? list : list.slice(0, LIMIT);
+    card.appendChild(h("div", { class: "card-head" },
+      h("h3", { text: "Your entries" }),
+      list.length ? h("span", { class: "muted small", text: String(list.length) }) : null));
+    if (!list.length) { card.appendChild(h("p", { class: "muted", text: "Nothing yet." })); return; }
+    card.appendChild(h("ul", { class: "entries" }, shown.map(entryRow)));
+    if (list.length > LIMIT) {
+      card.appendChild(h("div", { class: "btn-row" },
+        h("button", { type: "button", class: "btn btn-secondary btn-small", text: ui.showAll ? "Show fewer" : "Show all " + list.length,
+          onclick: function () { ui.showAll = !ui.showAll; fillRecent(card); } })));
+    }
+  }
+
+  function entryRow(e) {
+    var isRev = e.type === "revenue";
+    var itemsWord = biz() ? biz().items : "items";
+    var title = isRev ? "Sale" + (e.qty ? " · " + e.qty + " " + (e.qty === 1 ? biz().item : itemsWord) : "") : C.catInfo(e.category).label;
+    var pending = ui.pendingDelete === e.id;
+    return h("li", { class: "entry" },
+      h("span", { class: "pill " + (isRev ? "pill-revenue" : "pill-cost"), text: isRev ? "Sale" : "Cost" }),
+      h("div", { class: "entry-main" },
+        h("div", { class: "entry-title", text: title }),
+        h("div", { class: "entry-sub", text: shortDate(e.date) + (e.note ? " · " + e.note : "") })),
+      h("div", { class: "entry-amt " + (isRev ? "pos" : "neg"), text: (isRev ? "+" : "−") + money(C.num(e.amount)) }),
+      h("button", { type: "button", class: "icon-btn" + (pending ? " confirm" : ""), "aria-label": pending ? "Confirm delete" : "Delete this entry",
+        text: pending ? "Delete?" : "✕", onclick: function () { askDelete(e.id); } }));
+  }
+
+  // First click asks "Delete?", second click within 3 seconds deletes.
+  function askDelete(id) {
+    clearTimeout(deleteTimer);
+    if (ui.pendingDelete === id) {
+      ui.pendingDelete = null;
+      data.entries = data.entries.filter(function (e) { return e.id !== id; });
+      persist();
+      refreshBusiness();
+      return;
+    }
+    ui.pendingDelete = id;
+    fillRecent(qs("#recent-card"));
+    deleteTimer = setTimeout(function () { ui.pendingDelete = null; var c = qs("#recent-card"); if (c) fillRecent(c); }, 3000);
+  }
+
+  function refreshBusiness() {
+    fillRecent(qs("#recent-card"));
+    fillCosts(qs("#costs-card"));
+    renderSide();
+  }
+
+  function fillCosts(card) {
+    clear(card);
+    var cats = C.costByCategory(data.entries);
+    card.appendChild(h("div", { class: "card-head" }, h("h3", { text: "Where your money goes" })));
+    if (!cats.length) { card.appendChild(h("p", { class: "muted", text: "No costs yet." })); return; }
+    card.appendChild(h("div", { class: "bars" }, cats.map(function (c) {
+      return h("div", null,
+        h("div", { class: "bar-row-top" }, h("span", { text: c.label }), h("strong", { text: money(c.amount) + " · " + C.fmtPct(c.pct) })),
+        h("div", { class: "bar-track" }, h("div", { class: "bar-fill " + c.kind, style: "width:" + Math.max(2, c.pct) + "%" })));
+    })));
+  }
+
+  function setPeriod(p) {
+    if (p === data.settings.period) return;
+    data.settings.period = p;
+    if (data.promo) {
+      var sug = C.suggestFromTracker(data.entries, p);
+      if (sug.baseline !== null) data.promo.basics.baseline = String(sug.baseline);
+    }
+    persist();
+    render(ui.tab);
+  }
+
+  function periodSeg(small) {
+    var opts = [["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"]];
+    return h("div", { class: "seg" + (small ? " seg-small" : ""), role: "group", "aria-label": "Group by" },
+      opts.map(function (o) {
+        return h("button", { type: "button", "aria-pressed": String(period() === o[0]), text: o[1], onclick: function () { setPeriod(o[0]); } });
+      }));
+  }
+
+  function mini(label, value) {
+    return h("div", { class: "mini" }, h("div", { class: "mini-label", text: label }), h("div", { class: "mini-value", text: value }));
+  }
+
+  // The right-hand panel. Rebuilt on every keystroke so it always matches what's typed.
+  function renderSide() {
+    if (!sideEl) return;
+    clear(sideEl);
+    var prev = previewEntry();
+    var withPrev = prev ? data.entries.concat([prev]) : data.entries;
+    var k = C.kpis(withPrev, period());
+    var groups = C.groupByPeriod(withPrev, period());
+    var baseGroups = prev ? C.groupByPeriod(data.entries, period()) : null;
+    var mode = ui.chartMode;
+
+    var card = h("div", { class: "card" });
+    card.appendChild(h("div", { class: "big-row" },
+      h("span", { class: "big-label", text: "Profit so far" }),
+      h("span", { class: "big-value " + (k.profit >= 0 ? "pos-text" : "neg-text"), text: money(k.profit) })));
+    card.appendChild(h("div", { class: "mini-stats hide-mobile" },
+      mini("Sales", money(k.revenue)), mini("Costs", money(k.costs)), mini("Margin", k.margin === null ? "–" : C.fmtPct(k.margin))));
+    card.appendChild(h("div", { class: "controls" },
+      periodSeg(true),
+      h("div", { class: "seg seg-small", role: "group", "aria-label": "Chart type" },
+        h("button", { type: "button", "aria-pressed": String(mode === "period"), text: "Each " + pw(), onclick: function () { ui.chartMode = "period"; renderSide(); } }),
+        h("button", { type: "button", "aria-pressed": String(mode === "running"), text: "Running total", onclick: function () { ui.chartMode = "running"; renderSide(); } }))));
+    card.appendChild(figure(buildChart(groups, mode, baseGroups)));
+
+    if (k.costs > 0) {
+      var recovered = Math.min(100, (k.revenue / k.costs) * 100);
+      var done = k.profit >= 0;
+      var wrap = h("div", { class: "hide-mobile" },
+        h("div", { class: "progress-row" }, h("span", { text: "Break-even" }), h("span", { text: done ? "Reached ✓" : Math.floor(recovered) + "% of costs earned back" })),
+        h("div", { class: "progress" + (done ? " done" : ""), role: "img", "aria-label": Math.floor(recovered) + " percent of costs earned back" }, h("div", { style: "width:" + recovered + "%" })));
+      card.appendChild(wrap);
+    }
+    sideEl.appendChild(card);
   }
 
   /* ============================================================
-     TAB 3: Promo planner
+     TAB 2: Promo planner  (inputs left, live graph right)
      ============================================================ */
 
+  function typeLabel(type) {
+    var b = biz();
+    return (b && b.typeLabels && b.typeLabels[type]) || (C.PROMO_TYPES.filter(function (t) { return t.id === type; })[0] || {}).label || type;
+  }
+
   function fieldsFor(type) {
-    var c = cur();
-    var setup = { key: "fixed", label: "Set-up cost", optional: true, unit: c, side: "pre", def: "", ph: "0",
-      hint: "One-off costs for this promo, like printing posters or boosting a post." };
+    var c = cur(), b = biz();
+    var setup = { key: "fixed", label: "Set-up cost", optional: true, unit: c, side: "pre", def: "", ph: "0" };
     switch (type) {
       case "percent":
-        return [{ key: "discount", label: "Discount", unit: "%", side: "post", def: "20", term: "discount", ph: "20" }, setup];
+        return [{ key: "discount", label: "Discount", unit: "%", side: "post", def: "20", ph: "20" }, setup];
       case "dollar":
-        return [{ key: "discount", label: "Amount off each item", unit: c, side: "pre", def: "0.50", term: "discount", ph: "0.50" }, setup];
+        return [{ key: "discount", label: "Amount off each " + b.item, unit: c, side: "pre", def: "0.50", ph: "0.50" }, setup];
       case "bogo":
         return [
-          { key: "buy", label: "Customer buys", unit: "items", side: "post", def: "1", ph: "1" },
-          { key: "free", label: "…and gets free", unit: "items", side: "post", def: "1", ph: "1" },
+          { key: "buy", label: "Customer buys", unit: b.items, side: "post", def: "1", ph: "1" },
+          { key: "free", label: "…and gets free", unit: b.items, side: "post", def: "1", ph: "1" },
           setup];
       case "bundle":
         return [
-          { key: "bundlePrice", label: "Price of the whole bundle", unit: c, side: "pre", def: "", ph: "e.g. 4", hint: "Your main item (from “Your basics”) plus the extras below." },
-          { key: "a1price", label: "Extra item 1: normal price", unit: c, side: "pre", def: "", ph: "e.g. 2" },
-          { key: "a1cost", label: "Extra item 1: what it costs you", unit: c, side: "pre", def: "", ph: "e.g. 0.50" },
+          { key: "bundlePrice", label: "Price of the whole bundle", unit: c, side: "pre", def: "", ph: "0" },
+          { key: "a1price", label: "Extra item 1: normal price", unit: c, side: "pre", def: "", ph: "0" },
+          { key: "a1cost", label: "Extra item 1: your cost", unit: c, side: "pre", def: "", ph: "0" },
           { key: "a2price", label: "Extra item 2: normal price", optional: true, unit: c, side: "pre", def: "", ph: "" },
-          { key: "a2cost", label: "Extra item 2: what it costs you", optional: true, unit: c, side: "pre", def: "", ph: "" },
+          { key: "a2cost", label: "Extra item 2: your cost", optional: true, unit: c, side: "pre", def: "", ph: "" },
           setup];
       case "sample":
         return [
-          { key: "samples", label: "How many free samples?", unit: "samples", side: "post", def: "50", ph: "50" },
-          { key: "sampleCost", label: "Cost of each sample", optional: true, unit: c, side: "pre", def: "", ph: "Same as cost per item", hint: "Leave blank to use your cost per item." },
-          { key: "conversion", label: "Of those, how many will you win as customers?", unit: "%", side: "post", def: "10", ph: "10", hint: "A cautious guess is best. 5–15% is common." },
-          { key: "repeat", label: "Times each new customer buys", unit: "times", side: "post", def: "2", ph: "2", hint: "Counting their first purchase." },
+          { key: "samples", label: "Number of " + b.samples + " you give out", def: "20", ph: "20" },
+          { key: "sampleCost", label: "Cost of each one", optional: true, unit: c, side: "pre", def: "", ph: "= cost of an item" },
+          { key: "conversion", label: "Share who become customers", unit: "%", side: "post", def: "10", ph: "10" },
+          { key: "repeat", label: "Times each new customer buys", unit: "times", side: "post", def: "2", ph: "2" },
           setup];
       case "stamp":
         return [
-          { key: "stamps", label: "Purchases needed for a free reward", unit: "purchases", side: "post", def: "5", ph: "5" },
-          { key: "share", label: "Share of your customers who'd join", unit: "%", side: "post", def: "50", ph: "50", hint: "Not everyone will bother. 30–60% is typical." },
+          { key: "stamps", label: "Purchases for a free reward", unit: "purchases", side: "post", def: "5", ph: "5" },
+          { key: "share", label: "Share of customers who join", unit: "%", side: "post", def: "50", ph: "50" },
           setup];
       default:
         return [];
@@ -697,15 +602,22 @@
     fieldsFor(type).forEach(function (f) { p[f.key] = f.def; });
     return p;
   }
-  function newSlot(type) { return { type: type, params: defaultParams(type) }; }
-  function fill(v) { return v === null || v === undefined ? "" : String(v); }
+  function newSlot(type) { return { type: type, name: typeLabel(type), params: defaultParams(type) }; }
+  function slotFromIdea(idea) {
+    return { type: idea.type, name: idea.name, params: Object.assign(defaultParams(idea.type), idea.params || {}) };
+  }
 
   function promoState() {
     if (!data.promo) {
+      var b = biz();
       var sug = C.suggestFromTracker(data.entries, period());
       data.promo = {
-        basics: { price: fill(sug.price), cost: fill(sug.unitCost), baseline: fill(sug.baseline) },
-        slots: [newSlot("percent")]
+        basics: {
+          price: sug.price !== null ? fill(sug.price) : b.price,
+          cost: sug.unitCost !== null ? fill(sug.unitCost) : b.cost,
+          baseline: sug.baseline !== null ? fill(sug.baseline) : b.baseline
+        },
+        slots: [slotFromIdea(b.ideas[0])]
       };
       persist();
     }
@@ -715,28 +627,90 @@
   function toCalcParams(slot) {
     var p = slot.params || {};
     if (slot.type === "bundle") {
-      return {
-        bundlePrice: p.bundlePrice, fixed: p.fixed,
-        addons: [{ price: p.a1price, cost: p.a1cost }, { price: p.a2price, cost: p.a2cost }]
-      };
+      return { bundlePrice: p.bundlePrice, fixed: p.fixed, addons: [{ price: p.a1price, cost: p.a1cost }, { price: p.a2price, cost: p.a2cost }] };
     }
     return p;
+  }
+
+  /* ---------- Recommendations: which promos suit this business at this stage ---------- */
+
+  function stageId() {
+    var s = data.settings.stage;
+    return B.STAGES.some(function (x) { return x.id === s; }) ? s : "launch";
+  }
+
+  function addIdea(idea) {
+    var state = data.promo;
+    if (state.slots.length < 3) state.slots.push(slotFromIdea(idea)); else state.slots[2] = slotFromIdea(idea);
+    persist();
+    renderPromo();
+  }
+
+  // Ranked by fit for the business and stage (set in businesses.js). Promos that would lose money at the student's own numbers are left out.
+  function fillRec(box, state, basics) {
+    clear(box);
+    var b = biz(), st = stageId();
+    var picks = (b.recommend[st] || []).map(function (idx) {
+      var idea = b.ideas[idx];
+      return { idx: idx, idea: idea, r: C.calcPromo(idea.type, basics, toCalcParams(slotFromIdea(idea))) };
+    }).filter(function (p) { return p.r.error || p.r.feasible; }).slice(0, 3);
+
+    box.appendChild(h("div", { class: "card-head" }, h("h3", { text: "What stage are you at?" })));
+    box.appendChild(h("div", { class: "stages", role: "group", "aria-label": "Stage of your business" }, B.STAGES.map(function (s) {
+      return h("button", { type: "button", id: "stage-" + s.id, class: "stage", "aria-pressed": String(s.id === st),
+        onclick: function () { data.settings.stage = s.id; persist(); updatePromoResults(); focusId("stage-" + s.id); } },
+        h("span", { class: "stage-emoji", "aria-hidden": "true", text: s.emoji }), h("span", { text: s.label }));
+    })));
+
+    var head = h("div", { class: "card-head", style: "margin-top:16px" }, h("h3", { text: "Best fit for " + b.label.toLowerCase() }));
+    if (picks.length > 1) {
+      head.appendChild(h("button", { type: "button", class: "btn btn-small", id: "compare-top", text: "Compare these " + picks.length, onclick: function () {
+        state.slots = picks.map(function (p) { return slotFromIdea(p.idea); });
+        persist(); renderPromo();
+      } }));
+    }
+    box.appendChild(head);
+
+    box.appendChild(h("div", { class: "recs" }, picks.map(function (p, i) {
+      var r = p.r, num = "";
+      if (!r.error) {
+        if (r.type === "sample") num = r.extraSales + " customers to win";
+        else num = r.extraSales === 0 ? "No extra sales needed" : "+" + r.extraSales + " extra " + biz().items + " / " + pw();
+      }
+      return h("div", { class: "rec-row" + (i === 0 ? " top" : "") },
+        h("div", { class: "rec-main" },
+          h("div", { class: "rec-name" }, p.idea.name, i === 0 ? h("span", { class: "badge badge-best", text: "Best fit" }) : null),
+          h("div", { class: "rec-why", text: B.WHY[st][p.idea.type] })),
+        h("div", { class: "rec-num" }, num, !r.error ? h("span", { class: "badge badge-" + r.risk.level, text: r.risk.label }) : null),
+        h("button", { type: "button", class: "btn btn-secondary btn-small", text: "Add", "aria-label": "Add " + p.idea.name, onclick: function () { addIdea(p.idea); } }));
+    })));
+
+    var shown = picks.map(function (p) { return p.idx; });
+    var more = b.ideas.filter(function (idea, idx) { return shown.indexOf(idx) < 0; });
+    if (more.length) {
+      box.appendChild(h("div", { class: "rec-more-label", text: "More ideas" }));
+      box.appendChild(h("div", { class: "chips" }, more.map(function (idea) {
+        return h("button", { type: "button", class: "idea", text: "+ " + idea.name, onclick: function () { addIdea(idea); } });
+      })));
+    }
   }
 
   function renderPromo() {
     var root = clear(qs("#tab-promo"));
     var state = promoState();
-    resultEls = [];
+    var b = biz();
+    var left = h("div", { class: "col" });
+    promoSide = h("aside", { class: "side", "aria-label": "Promo graph" });
+    root.appendChild(h("div", { class: "layout" }, left, promoSide));
 
-    root.appendChild(h("h2", { class: "page-title", text: "Will my promo actually pay off?" }));
-    root.appendChild(h("p", { class: "lead", text: "A discount feels generous, but it also shrinks what you earn on every sale. Try an idea here first and see how many extra customers it needs. Compare up to three promos side by side." }));
+    recBox = h("div", { class: "card" });
+    left.appendChild(recBox);
 
-    root.appendChild(basicsCard(state));
-    state.slots.forEach(function (slot, i) { root.appendChild(slotCard(state, slot, i)); });
-
+    left.appendChild(basicsCard(state));
+    state.slots.forEach(function (slot, i) { left.appendChild(slotCard(state, slot, i)); });
     if (state.slots.length < 3) {
-      root.appendChild(h("div", { class: "btn-row", style: "margin:0 0 16px" },
-        h("button", { type: "button", class: "btn btn-secondary", text: "➕ Add another promo to compare", onclick: function () {
+      left.appendChild(h("div", { class: "btn-row", style: "margin:0 0 16px" },
+        h("button", { type: "button", class: "btn btn-secondary", text: "+ Compare another promo", onclick: function () {
           var used = state.slots.map(function (s) { return s.type; });
           var pick = ["percent", "bogo", "bundle", "sample", "stamp", "dollar"].filter(function (t) { return used.indexOf(t) < 0; })[0] || "percent";
           state.slots.push(newSlot(pick));
@@ -744,207 +718,110 @@
           focusId("slot-type-" + (state.slots.length - 1));
         } })));
     }
-
-    compareBox = h("div", { id: "promo-compare" });
-    root.appendChild(compareBox);
-    root.appendChild(h("p", { class: "hintline", text: "These numbers assume each promo runs for one " + pw() + ", and that your regular customers use the deal too (the cautious way to look at it). Real life will vary, so treat the answers as a guide." }));
     updatePromoResults();
   }
 
   function basicsCard(state) {
-    var b = state.basics;
+    var b = biz(), bs = state.basics;
     var sug = C.suggestFromTracker(data.entries, period());
     var haveSug = sug.price !== null;
 
-    function numField(key, labelNode, prefix, ph, hint) {
+    function numField(key, label, prefix) {
       var id = "b-" + key;
-      var input = h("input", { id: id, type: "number", inputmode: "decimal", min: "0", step: "any", placeholder: ph, value: b[key],
-        oninput: function (e) { b[key] = e.target.value; persist(); updatePromoResults(); } });
-      return h("div", { class: "field" },
-        h("label", { for: id }, labelNode),
-        prefix ? h("div", { class: "input-group" }, h("span", { class: "affix pre", text: prefix }), input) : input,
-        hint ? h("p", { class: "hintline", text: hint }) : null);
+      var input = h("input", { id: id, type: "number", inputmode: "decimal", min: "0", step: "any", placeholder: "0", value: bs[key],
+        oninput: function (e) { bs[key] = e.target.value; persist(); updatePromoResults(); } });
+      return h("div", { class: "field" }, h("label", { for: id, text: label }),
+        prefix ? h("div", { class: "input-group" }, h("span", { class: "affix pre", text: prefix }), input) : input);
     }
 
     return h("div", { class: "card" },
-      h("div", { class: "card-head" }, h("h3", { text: "1. Your basics" })),
-      h("div", { class: "grid grid-3" },
-        numField("price", "Normal price of one item", cur(), "e.g. 3"),
-        numField("cost", term("unitcost", "What one item costs you"), cur(), "e.g. 1"),
-        numField("baseline", term("baseline", "Normal sales per " + pw()), "", "e.g. 40", "A rough guess is fine.")),
-      h("div", { class: "btn-row", style: "margin-top:0" },
-        h("button", { type: "button", class: "btn btn-secondary btn-small", disabled: !haveSug, text: "Fill from my tracker", onclick: function () {
-          if (sug.price !== null) b.price = String(sug.price);
-          if (sug.unitCost !== null) b.cost = String(sug.unitCost);
-          if (sug.baseline !== null) b.baseline = String(sug.baseline);
-          persist(); renderPromo(); toast("Filled in from your tracker. Change any number to try “what if”.");
-        } })),
-      h("p", { class: "hintline", text: haveSug
-        ? "Your tracker has enough information to suggest these numbers. You can edit them any time."
-        : "Tip: when you add a sale, fill in “how many items” and ProfitPal can fill these in for you." }));
+      h("div", { class: "card-head" }, h("h3", { text: "Your numbers" }),
+        haveSug ? h("button", { type: "button", class: "btn btn-secondary btn-small", text: "Use my tracker numbers", onclick: function () {
+          if (sug.price !== null) bs.price = String(sug.price);
+          if (sug.unitCost !== null) bs.cost = String(sug.unitCost);
+          if (sug.baseline !== null) bs.baseline = String(sug.baseline);
+          persist(); renderPromo();
+        } }) : null),
+      h("div", { class: "grid-3" },
+        numField("price", "Price of one " + b.item, cur()),
+        numField("cost", "Cost of one " + b.item, cur()),
+        numField("baseline", b.items.charAt(0).toUpperCase() + b.items.slice(1) + " sold per " + pw(), "")));
   }
 
   function slotCard(state, slot, index) {
-    var name = "Promo " + "ABC".charAt(index);
-    var typeSel = h("select", {
-      id: "slot-type-" + index, "aria-label": name + " type", value: slot.type,
-      onchange: function (e) { slot.type = e.target.value; slot.params = defaultParams(slot.type); persist(); renderPromo(); focusId("slot-type-" + index); }
-    }, C.PROMO_TYPES.map(function (t) { return h("option", { value: t.id, text: t.label }); }));
+    var typeSel = h("select", { id: "slot-type-" + index, "aria-label": "Promo type", value: slot.type,
+      onchange: function (e) { slot.type = e.target.value; slot.name = typeLabel(slot.type); slot.params = defaultParams(slot.type); persist(); renderPromo(); focusId("slot-type-" + index); } },
+      C.PROMO_TYPES.map(function (t) { return h("option", { value: t.id, text: typeLabel(t.id) }); }));
 
-    var resultBox = h("div", { class: "result", "aria-live": "polite" });
-    resultEls[index] = resultBox;
-
-    return h("div", { class: "card promo-card" },
+    return h("div", { class: "card promo-card c" + index },
       h("div", { class: "card-head" },
-        h("h3", { text: (index === 0 ? "2. " : "") + name }),
+        h("h3", { text: "Promo " + "ABC".charAt(index) + ": " + slot.name }),
         state.slots.length > 1
-          ? h("button", { type: "button", class: "btn btn-danger btn-small", text: "Remove", "aria-label": "Remove " + name, onclick: function () { state.slots.splice(index, 1); persist(); renderPromo(); } })
+          ? h("button", { type: "button", class: "btn btn-danger btn-small", text: "Remove", "aria-label": "Remove promo " + "ABC".charAt(index),
+              onclick: function () { state.slots.splice(index, 1); persist(); renderPromo(); } })
           : null),
-      h("div", { class: "field" }, h("label", { for: "slot-type-" + index, text: "What kind of promo?" }), typeSel),
-      h("div", { class: "promo-fields" }, fieldsFor(slot.type).map(function (f) { return promoField(slot, f, index); })),
-      resultBox);
+      h("div", { class: "field" }, typeSel),
+      h("div", { class: "promo-fields" }, fieldsFor(slot.type).map(function (f) { return promoField(slot, f, index); })));
   }
 
   function promoField(slot, f, index) {
     var id = "p" + index + "-" + f.key;
     var input = h("input", { id: id, type: "number", inputmode: "decimal", min: "0", step: "any", placeholder: f.ph || "", value: slot.params[f.key],
       oninput: function (e) { slot.params[f.key] = e.target.value; persist(); updatePromoResults(); } });
-    var group = h("div", { class: "input-group" },
-      f.side === "pre" ? h("span", { class: "affix pre", text: f.unit }) : null,
-      input,
-      f.side === "post" ? h("span", { class: "affix post", text: f.unit }) : null);
     return h("div", { class: "field" },
-      h("label", { for: id }, f.term ? term(f.term, f.label) : f.label, f.optional ? h("span", { class: "opt", text: " (optional)" }) : null),
-      group,
-      f.hint ? h("p", { class: "hintline", text: f.hint }) : null);
+      h("label", { for: id }, f.label, f.optional ? h("span", { class: "opt", text: " (optional)" }) : null),
+      h("div", { class: "input-group" },
+        f.side === "pre" ? h("span", { class: "affix pre", text: f.unit }) : null,
+        input,
+        f.side === "post" ? h("span", { class: "affix post", text: f.unit }) : null));
   }
 
+  // Runs every time any promo number changes: recalculates, then redraws the graph and the list beside it.
   function updatePromoResults() {
     var state = data.promo;
-    if (!state || ui.tab !== "promo") return;
+    if (!state || ui.tab !== "promo" || !promoSide) return;
     var basics = { price: state.basics.price, cost: state.basics.cost, baseline: state.basics.baseline, period: period(), currency: cur() };
     var results = state.slots.map(function (slot) { return C.calcPromo(slot.type, basics, toCalcParams(slot)); });
-    results.forEach(function (r, i) { if (resultEls[i]) fillResult(resultEls[i], r); });
-    fillCompare(state, results);
-  }
-
-  function stat(label, value) {
-    return h("div", { class: "stat" }, h("div", { class: "stat-label", text: label }), h("div", { class: "stat-value", text: value }));
-  }
-
-  function fillResult(box, r) {
-    clear(box);
-    if (r.error) {
-      box.appendChild(h("p", { class: "hint", text: r.error }));
-      return;
-    }
-    box.appendChild(h("div", { class: "result-head" },
-      h("p", { class: "result-headline", text: r.headline }),
-      h("span", { class: "badge badge-" + r.risk.level, text: r.risk.label })));
-
-    if (r.feasible && r.growthPct !== null) {
-      box.appendChild(h("div", { class: "meter", role: "img", "aria-label": "Sales rise needed: " + C.fmtPct(r.growthPct) },
-        h("div", { class: "meter-fill meter-" + r.risk.level, style: "width:" + Math.min(100, Math.max(2, r.growthPct)) + "%" })));
-    }
-
-    var stats;
-    if (r.type === "sample") {
-      stats = [
-        stat("Total cost of the samples", money(r.detail.totalCost)),
-        stat("Customers you need to win", r.feasible ? String(r.extraSales) : "More than you give out"),
-        stat("Conversion needed", C.fmtPct(r.detail.requiredConversionPct, 1))
-      ];
-    } else {
-      stats = [
-        stat("Profit per sale", money(r.baseProfitPerSale) + " → " + money(r.promoProfitPerSale)),
-        stat("Extra sales needed per " + pw(), r.feasible ? String(r.extraSales) : "Can't break even"),
-        stat("Rise on normal sales", r.feasible ? C.fmtPct(r.growthPct) : "–")
-      ];
-    }
-    box.appendChild(h("div", { class: "stats" }, stats));
-
-    if (r.lines.length) box.appendChild(h("ul", { class: "points" }, r.lines.map(function (t) { return h("li", { text: t }); })));
-    if (r.warnings.length) box.appendChild(h("ul", { class: "warnings" }, r.warnings.map(function (t) { return h("li", { text: "⚠️ " + t }); })));
-  }
-
-  function fillCompare(state, results) {
-    clear(compareBox);
-    if (state.slots.length < 2) return;
     var cmp = C.compare(results);
-    var card = h("div", { class: "card" }, h("div", { class: "card-head" }, h("h3", { text: "3. Side by side" })));
 
-    var anyReady = results.some(function (r) { return !r.error; });
-    if (!anyReady) {
-      card.appendChild(h("p", { class: "muted", text: "Fill in the details above and the comparison will show up here." }));
-      compareBox.appendChild(card);
-      return;
-    }
-
-    if (cmp.bestIndex >= 0) {
-      var best = results[cmp.bestIndex];
-      card.appendChild(h("div", { class: "winner", text: "🏆 Safest bet: Promo " + "ABC".charAt(cmp.bestIndex) + " (" + best.label + "). " +
-        (best.extraSales === 0 ? "It doesn't need any extra sales to pay off." : "It needs the smallest jump in sales: about " + C.fmtPct(best.growthPct) + " more than usual.") }));
-    } else {
-      card.appendChild(h("div", { class: "hint", text: "None of these promos can make money at these prices. Try a smaller discount or check your costs." }));
-    }
-
-    var rows = results.map(function (r, i) {
-      var name = "Promo " + "ABC".charAt(i);
-      var cells;
-      if (r.error) {
-        cells = [h("td", { class: "num", text: "–" }), h("td", { class: "num", text: "–" }), h("td", { class: "num", text: "–" }), h("td", null, h("span", { class: "muted small", text: "Fill in the details" }))];
-      } else {
-        cells = [
-          h("td", { class: "num", text: r.type === "sample" ? "–" : money(r.promoProfitPerSale) }),
-          h("td", { class: "num", text: r.feasible ? String(r.extraSales) + (r.type === "sample" ? " customers" : "") : "–" }),
-          h("td", { class: "num", text: r.feasible ? C.fmtPct(r.growthPct) : "–" }),
-          h("td", null, h("span", { class: "badge badge-" + r.risk.level, text: r.risk.label }))
-        ];
+    if (recBox) fillRec(recBox, state, basics);
+    clear(promoSide);
+    var legend = h("div", { class: "legend" }, results.map(function (r, i) {
+      var slot = state.slots[i];
+      var right;
+      if (r.error) right = h("div", { class: "legend-num" }, h("small", { text: "Fill in the numbers" }));
+      else if (!r.feasible) right = h("div", { class: "legend-num" }, h("span", { class: "badge badge-loss", text: "Loses money" }));
+      else {
+        var unit = r.type === "sample" ? "customers to win" : "extra " + biz().items + " / " + pw();
+        right = h("div", { class: "legend-num" },
+          r.extraSales === 0 ? "None needed" : "+" + r.extraSales,
+          h("small", { text: (r.extraSales === 0 ? "" : unit + " · ") + (r.growthPct === null ? "" : "+" + C.fmtPct(r.growthPct)) }),
+          h("span", { class: "badge badge-" + r.risk.level, text: r.risk.label }),
+          i === cmp.bestIndex && results.length > 1 ? h("span", { class: "badge badge-best", text: "Safest" }) : null);
       }
-      var tr = h("tr", { class: i === cmp.bestIndex ? "best" : "" },
-        h("th", { scope: "row" }, h("strong", { text: name }), h("div", { class: "small muted", text: r.error ? C.PROMO_TYPES.filter(function (t) { return t.id === state.slots[i].type; })[0].label : r.label })));
-      cells.forEach(function (c) { tr.appendChild(c); });
-      return tr;
-    });
+      return h("div", { class: "legend-row" + (i === cmp.bestIndex && results.length > 1 ? " best" : "") },
+        h("span", { class: "swatch c" + i }),
+        h("div", null, h("div", { class: "legend-name", text: slot.name }), h("div", { class: "legend-sub", text: r.error ? typeLabel(slot.type) : r.label })),
+        right);
+    }));
 
-    card.appendChild(h("div", { class: "table-wrap" }, h("table", null,
-      h("thead", null, h("tr", null,
-        h("th", { text: "Promo" }), h("th", { class: "num", text: "Profit per sale" }),
-        h("th", { class: "num", text: "Extra sales needed" }), h("th", { class: "num", text: "Rise needed" }), h("th", { text: "Verdict" }))),
-      h("tbody", null, rows))));
-    compareBox.appendChild(card);
+    promoSide.appendChild(h("div", { class: "card" },
+      h("div", { class: "card-head" }, h("h3", { text: "Where each promo pays off" })),
+      figure(buildPromoChart(results, C.num(state.basics.baseline))),
+      legend));
   }
 
   /* ============================================================
-     TAB 4: Learn
+     TAB 3: Glossary
      ============================================================ */
 
   function renderLearn() {
     var root = clear(qs("#tab-learn"));
-    root.appendChild(h("h2", { class: "page-title", text: "Business basics in plain English" }));
-
-    root.appendChild(h("div", { class: "card" },
-      h("h3", { text: "Profit in 60 seconds" }),
-      h("p", null, "Profit is simply what's left after you've paid for everything. ", term("profit", "Profit"), " = ", term("revenue", "sales"), " − ", term("cost", "costs"), "."),
-      h("div", { class: "example-box" },
-        h("p", { text: "Example: you sell 10 cupcakes at $3 each, so your sales are $30. The ingredients, boxes and stall fee cost you $18." }),
-        h("p", { text: "Profit = $30 − $18 = $12. Your margin is $12 ÷ $30 = 40%, so you keep 40 cents of every $1 you sell." })),
-      h("p", { class: "small muted", text: "Beginners often forget small costs like packaging or the stall fee. If it isn't tracked, it still comes out of your pocket." })));
-
-    root.appendChild(h("div", { class: "card" },
-      h("h3", { text: "Why promos can backfire" }),
-      h("p", { text: "Say a cupcake sells for $3 and costs $1 to make, so each sale earns $2. You normally sell 40 a week, which is $80 profit." }),
-      h("div", { class: "example-box" },
-        h("p", { text: "You run 20% off. The price drops to $2.40, so each sale now earns only $1.40." }),
-        h("p", { text: "To still make $80 you'd need 58 sales, which is 18 extra customers and 45% more than usual, just to end up where you started." })),
-      h("p", null, "A promo only helps if it brings in enough ", term("breakevenpromo", "extra customers"), ". That's exactly what the Promo planner checks for you."),
-      h("div", { class: "btn-row" }, h("button", { type: "button", class: "btn", text: "Open the Promo planner", onclick: function () { showTab("promo", true); } }))));
-
     var dl = h("dl", { class: "gloss" });
-    var search = h("input", { id: "gloss-search", type: "search", placeholder: "Search a word, e.g. margin", "aria-label": "Search the glossary", value: ui.glossFilter,
+    var search = h("input", { id: "gloss-search", type: "search", placeholder: "Search, e.g. margin", "aria-label": "Search the glossary", value: ui.glossFilter,
       oninput: function (e) { ui.glossFilter = e.target.value; fillGlossary(dl); } });
-    root.appendChild(h("div", { class: "card" },
-      h("h3", { text: "Glossary" }),
+    root.appendChild(h("div", { class: "card", style: "max-width:760px;margin:0 auto" },
+      h("h2", { class: "page-title", text: "Glossary" }),
       h("div", { class: "field" }, search),
       dl));
     fillGlossary(dl);
@@ -958,15 +835,14 @@
       var g = G[k];
       return (g.name + " " + g.short + " " + g.long).toLowerCase().indexOf(q) >= 0;
     });
-    if (!keys.length) { dl.appendChild(h("p", { class: "muted", text: "No matching words. Try a shorter search." })); return; }
     keys.forEach(function (k) {
       dl.appendChild(h("dt", { text: G[k].name }));
-      dl.appendChild(h("dd", null, h("strong", { text: G[k].short + " " }), G[k].long));
+      dl.appendChild(h("dd", { text: G[k].short + " " + G[k].long }));
     });
   }
 
   /* ============================================================
-     TAB 5: Settings
+     TAB 4: Settings
      ============================================================ */
 
   function csvCell(v) {
@@ -979,8 +855,7 @@
   function entriesCsv() {
     var rows = [csvLine(["date", "type", "category", "cost_kind", "amount", "items_sold", "note"])];
     data.entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (e) {
-      var isRev = e.type === "revenue";
-      var info = C.catInfo(e.category);
+      var isRev = e.type === "revenue", info = C.catInfo(e.category);
       rows.push(csvLine([e.date, e.type, isRev ? "Sales" : info.label, isRev ? "" : info.kind, e.amount, e.qty || "", e.note || ""]));
     });
     return "﻿" + rows.join("\r\n") + "\r\n";
@@ -995,8 +870,7 @@
   }
 
   function download(name, text, mime) {
-    var blob = new Blob([text], { type: mime });
-    var url = URL.createObjectURL(blob);
+    var url = URL.createObjectURL(new Blob([text], { type: mime }));
     var a = h("a", { href: url, download: name });
     document.body.appendChild(a);
     a.click();
@@ -1006,39 +880,39 @@
 
   function renderSettings() {
     var root = clear(qs("#tab-settings"));
-    root.appendChild(h("h2", { class: "page-title", text: "Settings" }));
+    var wrap = h("div", { style: "max-width:760px;margin:0 auto" });
+    root.appendChild(wrap);
+    wrap.appendChild(h("h2", { class: "page-title", text: "Settings" }));
 
-    var nameIn = h("input", { id: "s-name", type: "text", maxlength: "40", placeholder: "e.g. Maya's Cupcakes", value: data.settings.businessName || "",
+    var typeSel = h("select", { id: "s-type", value: data.settings.businessType,
+      onchange: function (e) { chooseBusiness(e.target.value); showTab("settings"); } },
+      B.LIST.map(function (b) { return h("option", { value: b.id, text: b.emoji + " " + b.label }); }));
+    var nameIn = h("input", { id: "s-name", type: "text", maxlength: "40", placeholder: "Business name", value: data.settings.businessName || "",
       oninput: function (e) { data.settings.businessName = e.target.value; persist(); updateHeader(); } });
     var curIn = h("input", { id: "s-cur", type: "text", maxlength: "4", list: "currencies", value: cur(), style: "max-width:140px",
       oninput: function (e) { data.settings.currency = e.target.value; persist(); } });
     var curList = h("datalist", { id: "currencies" }, ["$", "S$", "£", "€", "¥", "₹", "RM", "₱", "A$", "NZ$"].map(function (c) { return h("option", { value: c }); }));
 
-    root.appendChild(h("div", { class: "card" },
-      h("h3", { text: "Your business" }),
+    wrap.appendChild(h("div", { class: "card" },
+      h("div", { class: "field" }, h("label", { for: "s-type", text: "Type of business" }), typeSel),
       h("div", { class: "field" }, h("label", { for: "s-name", text: "Business name" }), nameIn),
-      h("div", { class: "field" }, h("label", { for: "s-cur", text: "Currency symbol" }), curIn, curList,
-        h("p", { class: "hintline", text: "Shown next to every amount. Pick one from the list or type your own." })),
-      h("div", { class: "field" }, h("span", { class: "label", text: "Show my results by" }), periodSeg())));
+      h("div", { class: "field" }, h("label", { for: "s-cur", text: "Currency symbol" }), curIn, curList),
+      h("div", { class: "field" }, h("span", { class: "label", text: "Show results by" }), periodSeg(false))));
 
     var fileIn = h("input", { type: "file", accept: ".json,application/json", id: "restore-file", hidden: true, onchange: restoreBackup });
-    root.appendChild(h("div", { class: "card" },
-      h("h3", { text: "Back up and export" }),
-      h("p", { text: "Your numbers are stored only in this browser. If you clear your browser data or switch devices they won't come with you, so download a backup now and then." }),
+    wrap.appendChild(h("div", { class: "card" },
+      h("h3", { text: "Backup and export" }),
+      h("div", { class: "btn-row", style: "margin-top:0" },
+        h("button", { type: "button", class: "btn", text: "Download backup", onclick: function () { download("profitpal-backup-" + todayStr() + ".json", S.exportJson(data), "application/json"); } }),
+        h("button", { type: "button", class: "btn btn-secondary", text: "Restore backup", onclick: function () { fileIn.click(); } }), fileIn),
       h("div", { class: "btn-row" },
-        h("button", { type: "button", class: "btn", text: "⬇️ Download backup", onclick: function () { download("profitpal-backup-" + todayStr() + ".json", S.exportJson(data), "application/json"); } }),
-        h("button", { type: "button", class: "btn btn-secondary", text: "⬆️ Restore from backup", onclick: function () { fileIn.click(); } }), fileIn),
-      h("p", { class: "hintline", style: "margin-top:14px", text: "Want to use Excel, Google Sheets or Power BI? Download your data as a spreadsheet file (CSV) and open it there." }),
-      h("div", { class: "btn-row", style: "margin-top:6px" },
-        h("button", { type: "button", class: "btn btn-secondary", disabled: !data.entries.length, text: "All entries (CSV)", onclick: function () { download("profitpal-entries-" + todayStr() + ".csv", entriesCsv(), "text/csv"); } }),
+        h("button", { type: "button", class: "btn btn-secondary", disabled: !data.entries.length, text: "Entries (CSV)", onclick: function () { download("profitpal-entries-" + todayStr() + ".csv", entriesCsv(), "text/csv"); } }),
         h("button", { type: "button", class: "btn btn-secondary", disabled: !data.entries.length, text: "Summary by " + pw() + " (CSV)", onclick: function () { download("profitpal-summary-" + todayStr() + ".csv", summaryCsv(), "text/csv"); } }))));
 
-    root.appendChild(h("div", { class: "card" },
-      h("h3", { text: "Example data and reset" }),
+    wrap.appendChild(h("div", { class: "card" },
       h("div", { class: "btn-row", style: "margin-top:0" },
         h("button", { type: "button", class: "btn btn-secondary", text: "Add example data", onclick: loadExample }),
-        h("button", { type: "button", class: "btn btn-danger", text: "Delete everything", onclick: deleteAll })),
-      h("p", { class: "hintline", text: "Example data is a pretend cupcake stall. It's added to your entries, so delete it entry by entry or reset everything." })));
+        h("button", { type: "button", class: "btn btn-danger", text: "Delete everything", onclick: deleteAll }))));
   }
 
   function restoreBackup(e) {
@@ -1048,13 +922,12 @@
     reader.onload = function () {
       try {
         var restored = S.importJson(String(reader.result));
-        if (!window.confirm("Replace everything currently in ProfitPal with this backup (" + restored.entries.length + " entries)?")) return;
+        if (!window.confirm("Replace everything in ProfitPal with this backup (" + restored.entries.length + " entries)?")) return;
         data = restored;
-        persist(); updateHeader(); ui.draft = null;
-        render(ui.tab);
-        toast("Backup restored.");
+        applyBusiness(); persist(); ui.draft = null;
+        route("settings");
       } catch (err) {
-        toast("That file couldn't be read: " + err.message);
+        window.alert("That file couldn't be read: " + err.message);
       }
     };
     reader.readAsText(file);
@@ -1062,13 +935,13 @@
   }
 
   function deleteAll() {
-    if (!window.confirm("Delete ALL your sales, costs and promo plans? This can't be undone. (Tip: download a backup first.)")) return;
+    if (!window.confirm("Delete ALL your sales, costs and promo plans? This can't be undone.")) return;
     data = S.emptyData();
     data.welcomed = true;
     ui.draft = null;
-    persist(); updateHeader();
-    showTab("add", true);
-    toast("Everything deleted. Fresh start!");
+    applyBusiness();
+    persist();
+    route();
   }
 
   /* ============================================================
@@ -1076,8 +949,7 @@
      ============================================================ */
 
   function init() {
-    document.body.appendChild(tipEl);
-    updateHeader();
+    applyBusiness();
 
     var tabButtons = TABS.map(function (t) { return qs("#t-" + t); });
     tabButtons.forEach(function (btn, i) {
@@ -1091,12 +963,15 @@
         if (next !== null) { e.preventDefault(); showTab(TABS[next]); tabButtons[next].focus(); }
       });
     });
+    qs("#biz-chip").addEventListener("click", function () { ui.picking = true; route(); });
 
     var start = (window.location.hash || "").replace("#", "");
-    showTab(TABS.indexOf(start) >= 0 ? start : "add");
+    if (start === "add" || start === "results") start = "business";
+    ui.tab = TABS.indexOf(start) >= 0 ? start : "business";
+    route();
   }
 
   // The script sits at the end of the page, so the screens already exist. If it's ever moved, wait for them.
-  if (qs("#tab-add")) init();
+  if (qs("#tab-business")) init();
   else document.addEventListener("DOMContentLoaded", init);
 })();
